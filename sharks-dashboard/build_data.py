@@ -1,0 +1,150 @@
+"""Build the San Jose Sharks dashboard data files from MoneyPuck.
+
+Downloads MoneyPuck's season-summary and game-by-game CSVs, keeps the
+Sharks' rows (plus a league-wide 5-on-5 team table for ranks), keeps only
+the columns the dashboard reads, and writes one JSON file per dataset as
+{"rows": [...], "meta": [...]}. It filters and renames nothing else: every
+number is MoneyPuck's own count, so the dashboard's percentages and rates
+can be traced back to these rows.
+
+Usage: python3 build_data.py OUT_DIR [SEASON]
+SEASON is MoneyPuck's start year (2026 = the 2026-27 season).
+"""
+
+import csv
+import io
+import json
+import os
+import sys
+import urllib.request
+
+TEAM = "SJS"
+BASE = "https://moneypuck.com/moneypuck/playerData"
+
+SKATER_COLS = [
+    "games_played", "icetime", "gameScore",
+    "I_F_goals", "I_F_primaryAssists", "I_F_secondaryAssists", "I_F_points",
+    "I_F_xGoals", "I_F_shotsOnGoal", "I_F_mediumDangerShots", "I_F_highDangerShots",
+    "OnIce_F_shotAttempts", "OnIce_A_shotAttempts",
+    "OnIce_F_unblockedShotAttempts", "OnIce_A_unblockedShotAttempts",
+    "OnIce_F_shotsOnGoal", "OnIce_A_shotsOnGoal",
+    "OnIce_F_goals", "OnIce_A_goals",
+    "OnIce_F_xGoals", "OnIce_A_xGoals",
+    "OnIce_F_mediumDangerShots", "OnIce_A_mediumDangerShots",
+    "OnIce_F_highDangerShots", "OnIce_A_highDangerShots",
+    "OffIce_F_xGoals", "OffIce_A_xGoals",
+    "OffIce_F_shotAttempts", "OffIce_A_shotAttempts",
+    "I_F_oZoneShiftStarts", "I_F_dZoneShiftStarts",
+    "penalties", "penaltiesDrawn",
+]
+GOALIE_COLS = [
+    "games_played", "icetime", "xGoals", "goals", "ongoal",
+    "highDangerShots", "highDangerGoals", "highDangerxGoals",
+]
+TEAM_COLS = [
+    "goalsFor", "goalsAgainst", "xGoalsFor", "xGoalsAgainst",
+    "shotAttemptsFor", "shotAttemptsAgainst",
+    "unblockedShotAttemptsFor", "unblockedShotAttemptsAgainst",
+    "mediumDangerShotsFor", "mediumDangerShotsAgainst",
+    "highDangerShotsFor", "highDangerShotsAgainst",
+]
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return list(csv.DictReader(io.StringIO(resp.read().decode("utf-8"))))
+
+
+def num(value):
+    x = float(value)
+    if x != x:  # NaN is not JSON
+        return None
+    return int(x) if x.is_integer() else round(x, 4)
+
+
+def pick(row, cols):
+    missing = [c for c in cols if c not in row]
+    if missing:
+        raise SystemExit(f"MoneyPuck columns missing: {missing}")
+    return {c: num(row[c]) for c in cols}
+
+
+def iso(date):  # 20261128 -> 2026-11-28
+    return f"{date[:4]}-{date[4:6]}-{date[6:]}"
+
+
+def main():
+    out_dir = sys.argv[1]
+    season = sys.argv[2] if len(sys.argv) > 2 else "2026"
+    summary = f"{BASE}/seasonSummary/{season}/regular"
+    urls = {
+        "skaters": f"{summary}/skaters.csv",
+        "goalies": f"{summary}/goalies.csv",
+        "teams": f"{summary}/teams.csv",
+        "lines": f"{summary}/lines.csv",
+        "games": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv",
+    }
+    src = {k: fetch(u) for k, u in urls.items()}
+
+    games = []
+    for r in src["games"]:
+        if r["season"] != season or r["situation"] not in ("5on5", "all"):
+            continue
+        games.append({
+            "gameId": r["gameId"], "gameDate": iso(r["gameDate"]),
+            "opponent": r["opposingTeam"], "homeAway": r["home_or_away"].lower(),
+            "situation": r["situation"], "iceTime": num(r["iceTime"]),
+            **pick(r, TEAM_COLS),
+        })
+    games.sort(key=lambda g: (g["gameDate"], g["situation"]))
+    through = games[-1]["gameDate"] if games else "no games yet"
+
+    skaters = [
+        {"playerId": r["playerId"], "name": r["name"], "position": r["position"],
+         "situation": r["situation"], **pick(r, SKATER_COLS)}
+        for r in src["skaters"]
+        if r["team"] == TEAM and r["situation"] in ("5on5", "all")
+    ]
+    goalies = [
+        {"playerId": r["playerId"], "name": r["name"],
+         "situation": r["situation"], **pick(r, GOALIE_COLS)}
+        for r in src["goalies"]
+        if r["team"] == TEAM and r["situation"] in ("5on5", "all")
+    ]
+    league = [
+        {"team": r["team"], "games_played": num(r["games_played"]),
+         "iceTime": num(r["iceTime"]), **pick(r, TEAM_COLS)}
+        for r in src["teams"] if r["situation"] == "5on5"
+    ]
+    lines = [
+        {"lineId": r["lineId"], "name": r["name"], "unit": r["position"],
+         "games_played": num(r["games_played"]), "icetime": num(r["icetime"]),
+         **pick(r, TEAM_COLS)}
+        for r in src["lines"]
+        if r["team"] == TEAM and r["situation"] == "5on5" and float(r["icetime"]) >= 600
+    ]
+
+    code = open(os.path.abspath(__file__), encoding="utf-8").read()
+    datasets = {
+        "skaters": (skaters, urls["skaters"]),
+        "goalies": (goalies, urls["goalies"]),
+        "games": (games, urls["games"]),
+        "league": (league, urls["teams"]),
+        "lines": (lines, urls["lines"]),
+    }
+    os.makedirs(out_dir, exist_ok=True)
+    for name, (rows, url) in datasets.items():
+        meta = [
+            {"label": "build_data.py", "value": code, "type": "code", "lang": "python"},
+            {"label": "Input", "value": url},
+            {"label": "Games through", "value": through},
+        ]
+        with open(os.path.join(out_dir, f"{name}.json"), "w", encoding="utf-8") as f:
+            json.dump({"rows": rows, "meta": meta}, f, separators=(",", ":"))
+        print(f"{name}: {len(rows)} rows")
+    print(f"games through {through}")
+
+
+if __name__ == "__main__":
+    main()
