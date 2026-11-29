@@ -1,7 +1,8 @@
 """Build the San Jose Sharks dashboard data files from MoneyPuck.
 
 Downloads MoneyPuck's season-summary and game-by-game CSVs, keeps the
-Sharks' rows (plus a league-wide 5-on-5 team table for ranks), keeps only
+Sharks' rows (plus league-wide 5-on-5 team and skater tables for ranks and
+percentiles, and each Sharks skater's game log), keeps only
 the columns the dashboard reads, and writes one JSON file per dataset as
 {"rows": [...], "meta": [...]}. It filters and renames nothing else: every
 number is MoneyPuck's own count, so the dashboard's percentages and rates
@@ -47,6 +48,20 @@ TEAM_COLS = [
     "unblockedShotAttemptsFor", "unblockedShotAttemptsAgainst",
     "mediumDangerShotsFor", "mediumDangerShotsAgainst",
     "highDangerShotsFor", "highDangerShotsAgainst",
+]
+
+
+# Per-game and league-wide skater columns: only what the dashboard's metrics read.
+GAME_COLS = [
+    "icetime", "I_F_goals", "I_F_primaryAssists", "I_F_secondaryAssists", "I_F_points",
+    "I_F_xGoals", "I_F_mediumDangerShots", "I_F_highDangerShots",
+    "OnIce_F_shotAttempts", "OnIce_A_shotAttempts",
+    "OnIce_F_unblockedShotAttempts", "OnIce_A_unblockedShotAttempts",
+    "OnIce_F_shotsOnGoal", "OnIce_A_shotsOnGoal",
+    "OnIce_F_goals", "OnIce_A_goals", "OnIce_F_xGoals", "OnIce_A_xGoals",
+    "OnIce_F_mediumDangerShots", "OnIce_A_mediumDangerShots",
+    "OnIce_F_highDangerShots", "OnIce_A_highDangerShots",
+    "OffIce_F_xGoals", "OffIce_A_xGoals",
 ]
 
 
@@ -125,6 +140,27 @@ def main():
         if r["team"] == TEAM and r["situation"] == "5on5" and float(r["icetime"]) >= 600
     ]
 
+    # Every NHL skater at 5-on-5, for league percentiles.
+    league_skaters = [
+        {"playerId": r["playerId"], "name": r["name"], "team": r["team"],
+         "position": r["position"], **pick(r, GAME_COLS)}
+        for r in src["skaters"] if r["situation"] == "5on5"
+    ]
+
+    # Game logs for each Sharks skater, Sharks games only.
+    game_log_url = f"{BASE}/careers/gameByGame/regular/skaters/{{playerId}}.csv"
+    skater_games = []
+    for pid in sorted({s["playerId"] for s in skaters}):
+        for r in fetch(game_log_url.format(playerId=pid)):
+            if r["season"] != season or r["playerTeam"] != TEAM or r["situation"] not in ("5on5", "all"):
+                continue
+            skater_games.append({
+                "playerId": pid, "gameId": r["gameId"], "gameDate": iso(r["gameDate"]),
+                "opponent": r["opposingTeam"], "homeAway": r["home_or_away"].lower(),
+                "situation": r["situation"], **pick(r, GAME_COLS),
+            })
+    skater_games.sort(key=lambda g: (g["playerId"], g["gameDate"], g["situation"]))
+
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
     datasets = {
         "skaters": (skaters, urls["skaters"]),
@@ -132,6 +168,8 @@ def main():
         "games": (games, urls["games"]),
         "league": (league, urls["teams"]),
         "lines": (lines, urls["lines"]),
+        "leagueSkaters": (league_skaters, urls["skaters"]),
+        "skaterGames": (skater_games, game_log_url),
     }
     os.makedirs(out_dir, exist_ok=True)
     for name, (rows, url) in datasets.items():

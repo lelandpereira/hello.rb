@@ -1,8 +1,9 @@
 # Sharks Player Dashboard data
 
 `build_data.py` pulls the San Jose Sharks' season data from [MoneyPuck](https://moneypuck.com/data.htm)
-and writes the five JSON files the dashboard reads: skaters, goalies, the game log, all 32 teams at
-5-on-5 (for league ranks), and lines and pairings.
+and writes the JSON files the dashboard reads: skaters, goalies, the team game log, all 32 teams at
+5-on-5 (for league ranks), lines and pairings, every NHL skater at 5-on-5 (for league percentiles),
+and each Sharks skater's game log (for last-10-game splits and the player page).
 
 ```bash
 python3 sharks-dashboard/build_data.py OUT_DIR 2026
