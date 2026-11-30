@@ -10,10 +10,12 @@ number is MoneyPuck's own count, so the dashboard's percentages and rates
 can be traced back to these rows.
 
 Usage: python3 build_data.py OUT_DIR [SEASON]
-SEASON is MoneyPuck's start year (2026 = the 2026-27 season).
+SEASON is MoneyPuck's start year (2026 = the 2026-27 season). Left out, it is
+the season under way: this year from September on, otherwise last year.
 """
 
 import csv
+import datetime
 import io
 import json
 import os
@@ -124,7 +126,8 @@ def iso(date):  # 20261128 -> 2026-11-28
 
 def main():
     out_dir = sys.argv[1]
-    season = sys.argv[2] if len(sys.argv) > 2 else "2026"
+    today = datetime.date.today()
+    season = sys.argv[2] if len(sys.argv) > 2 else str(today.year if today.month >= 9 else today.year - 1)
     summary = f"{BASE}/seasonSummary/{season}/regular"
     urls = {
         "skaters": f"{summary}/skaters.csv",
@@ -194,6 +197,19 @@ def main():
             })
     skater_games.sort(key=lambda g: (g["playerId"], g["gameDate"], g["situation"]))
 
+    # Game logs for each Sharks goalie, Sharks games only, all situations.
+    goalie_log_url = f"{BASE}/careers/gameByGame/regular/goalies/{{playerId}}.csv"
+    goalie_games = []
+    for pid in sorted({g["playerId"] for g in goalies}):
+        for r in fetch(goalie_log_url.format(playerId=pid)):
+            if r["season"] != season or r["playerTeam"] != TEAM or r["situation"] != "all":
+                continue
+            goalie_games.append({
+                "playerId": pid, "name": r["name"], "gameId": r["gameId"], "gameDate": iso(r["gameDate"]),
+                "opponent": r["opposingTeam"], **pick(r, ["icetime", "xGoals", "goals", "ongoal"]),
+            })
+    goalie_games.sort(key=lambda g: (g["gameDate"], g["playerId"]))
+
     # Official NHL standings and special teams for all teams.
     season_id = f"{season}{int(season) + 1}"
     nhl_url = ("https://api.nhle.com/stats/rest/en/team/summary"
@@ -226,6 +242,7 @@ def main():
         "skaterGames": (skater_games, game_log_url),
         "nhlTeams": (nhl_teams, nhl_url),
         "edge": (edge, edge_url),
+        "goalieGames": (goalie_games, goalie_log_url),
     }
     os.makedirs(out_dir, exist_ok=True)
     for name, (rows, url) in datasets.items():
