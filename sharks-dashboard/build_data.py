@@ -2,7 +2,8 @@
 
 Downloads MoneyPuck's season-summary and game-by-game CSVs, keeps the
 Sharks' rows (plus league-wide 5-on-5 team and skater tables for ranks and
-percentiles, and each Sharks skater's game log), keeps only
+percentiles, and each Sharks skater's game log), adds the NHL's official
+team summary and each Sharks skater's NHL EDGE tracking numbers, keeps only
 the columns the dashboard reads, and writes one JSON file per dataset as
 {"rows": [...], "meta": [...]}. It filters and renames nothing else: every
 number is MoneyPuck's own count, so the dashboard's percentages and rates
@@ -37,6 +38,14 @@ SKATER_COLS = [
     "OffIce_F_shotAttempts", "OffIce_A_shotAttempts",
     "I_F_oZoneShiftStarts", "I_F_dZoneShiftStarts",
     "penalties", "penaltiesDrawn",
+    "faceoffsWon", "faceoffsLost", "I_F_hits", "I_F_takeaways", "I_F_giveaways",
+    "shotsBlockedByPlayer",
+]
+SITUATIONS = ("5on5", "all", "5on4", "4on5")
+NHL_TEAM_FIELDS = [
+    "gamesPlayed", "wins", "losses", "otLosses", "points", "pointPct",
+    "powerPlayPct", "penaltyKillPct", "faceoffWinPct",
+    "goalsForPerGame", "goalsAgainstPerGame", "shotsForPerGame", "shotsAgainstPerGame",
 ]
 GOALIE_COLS = [
     "games_played", "icetime", "xGoals", "goals", "ongoal",
@@ -69,6 +78,30 @@ def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
     with urllib.request.urlopen(req, timeout=120) as resp:
         return list(csv.DictReader(io.StringIO(resp.read().decode("utf-8"))))
+
+
+def fetch_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def edge_row(player, d):
+    """Flatten one NHL EDGE skater-detail answer into a row (percentiles are EDGE's own, 0-1)."""
+    speed = d.get("skatingSpeed") or {}
+    zone = d.get("zoneTimeDetails") or {}
+    def g(o, *path):
+        for k in path:
+            o = (o or {}).get(k)
+        return o
+    return {
+        "playerId": player["playerId"], "name": player["name"], "position": player["position"],
+        "speedMax": g(speed, "speedMax", "imperial"), "speedMaxPct": g(speed, "speedMax", "percentile"),
+        "bursts20": g(speed, "burstsOver20", "value"), "bursts20Pct": g(speed, "burstsOver20", "percentile"),
+        "distance": g(d, "totalDistanceSkated", "imperial"), "distancePct": g(d, "totalDistanceSkated", "percentile"),
+        "shotSpeed": g(d, "topShotSpeed", "imperial"), "shotSpeedPct": g(d, "topShotSpeed", "percentile"),
+        "ozTimeEs": zone.get("offensiveZoneEvPctg"), "ozTimeEsPct": zone.get("offensiveZoneEvPercentile"),
+    }
 
 
 def num(value):
@@ -119,7 +152,7 @@ def main():
         {"playerId": r["playerId"], "name": r["name"], "position": r["position"],
          "situation": r["situation"], **pick(r, SKATER_COLS)}
         for r in src["skaters"]
-        if r["team"] == TEAM and r["situation"] in ("5on5", "all")
+        if r["team"] == TEAM and r["situation"] in SITUATIONS
     ]
     goalies = [
         {"playerId": r["playerId"], "name": r["name"],
@@ -128,9 +161,9 @@ def main():
         if r["team"] == TEAM and r["situation"] in ("5on5", "all")
     ]
     league = [
-        {"team": r["team"], "games_played": num(r["games_played"]),
+        {"team": r["team"], "situation": r["situation"], "games_played": num(r["games_played"]),
          "iceTime": num(r["iceTime"]), **pick(r, TEAM_COLS)}
-        for r in src["teams"] if r["situation"] == "5on5"
+        for r in src["teams"] if r["situation"] in ("5on5", "5on4", "4on5")
     ]
     lines = [
         {"lineId": r["lineId"], "name": r["name"], "unit": r["position"],
@@ -161,6 +194,27 @@ def main():
             })
     skater_games.sort(key=lambda g: (g["playerId"], g["gameDate"], g["situation"]))
 
+    # Official NHL standings and special teams for all teams.
+    season_id = f"{season}{int(season) + 1}"
+    nhl_url = ("https://api.nhle.com/stats/rest/en/team/summary"
+               f"?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2")
+    nhl_teams = [
+        {"teamFullName": t["teamFullName"], **{k: t.get(k) for k in NHL_TEAM_FIELDS}}
+        for t in fetch_json(nhl_url)["data"]
+    ]
+
+    # NHL EDGE puck-and-player tracking for each Sharks skater.
+    edge_url = f"https://api-web.nhle.com/v1/edge/skater-detail/{{playerId}}/{season_id}/2"
+    seen, edge = set(), []
+    for sk in skaters:
+        if sk["playerId"] in seen:
+            continue
+        seen.add(sk["playerId"])
+        try:
+            edge.append(edge_row(sk, fetch_json(edge_url.format(playerId=sk["playerId"]))))
+        except Exception as e:  # a skater with no EDGE data yet
+            print(f"no EDGE data for {sk['name']}: {e}")
+
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
     datasets = {
         "skaters": (skaters, urls["skaters"]),
@@ -170,6 +224,8 @@ def main():
         "lines": (lines, urls["lines"]),
         "leagueSkaters": (league_skaters, urls["skaters"]),
         "skaterGames": (skater_games, game_log_url),
+        "nhlTeams": (nhl_teams, nhl_url),
+        "edge": (edge, edge_url),
     }
     os.makedirs(out_dir, exist_ok=True)
     for name, (rows, url) in datasets.items():
