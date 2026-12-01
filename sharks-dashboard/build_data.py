@@ -4,14 +4,19 @@ Downloads MoneyPuck's season-summary and game-by-game CSVs, keeps the
 Sharks' rows (plus league-wide 5-on-5 team and skater tables for ranks and
 percentiles, and each Sharks skater's game log), adds the NHL's official
 team summary and each Sharks skater's NHL EDGE tracking numbers, keeps only
-the columns the dashboard reads, and writes one JSON file per dataset as
-{"rows": [...], "meta": [...]}. It filters and renames nothing else: every
+the columns the dashboard reads, and writes one JSON file per dataset. It filters and renames nothing else: every
 number is MoneyPuck's own count, so the dashboard's percentages and rates
 can be traced back to these rows.
 
-Usage: python3 build_data.py OUT_DIR [SEASON]
+Usage: python3 build_data.py OUT_DIR [SEASON ...] [--suffix NAME]
 SEASON is MoneyPuck's start year (2026 = the 2026-27 season). Left out, it is
-the season under way: this year from September on, otherwise last year.
+the season under way: this year from September on, otherwise last year. Give
+several to build them into the same files; every row carries its season.
+--suffix is added to each file name (the dashboard keeps past seasons in
+files ending in "Archive").
+
+Files are compact JSON: {"columns": [...], "rows": [[...], ...], "meta": [...]},
+which the dashboard turns back into rows.
 """
 
 import csv
@@ -124,22 +129,21 @@ def iso(date):  # 20261128 -> 2026-11-28
     return f"{date[:4]}-{date[4:6]}-{date[6:]}"
 
 
-def main():
-    out_dir = sys.argv[1]
-    today = datetime.date.today()
-    season = sys.argv[2] if len(sys.argv) > 2 else str(today.year if today.month >= 9 else today.year - 1)
+def build_season(season, logs):
+    """All of one season's rows, each tagged with its season. `logs` caches career game logs."""
     summary = f"{BASE}/seasonSummary/{season}/regular"
     urls = {
         "skaters": f"{summary}/skaters.csv",
         "goalies": f"{summary}/goalies.csv",
         "teams": f"{summary}/teams.csv",
         "lines": f"{summary}/lines.csv",
-        "games": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv",
     }
     src = {k: fetch(u) for k, u in urls.items()}
+    if "teamGames" not in logs:
+        logs["teamGames"] = fetch(f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv")
 
     games = []
-    for r in src["games"]:
+    for r in logs["teamGames"]:
         if r["season"] != season or r["situation"] not in ("5on5", "all"):
             continue
         games.append({
@@ -149,7 +153,6 @@ def main():
             **pick(r, TEAM_COLS),
         })
     games.sort(key=lambda g: (g["gameDate"], g["situation"]))
-    through = games[-1]["gameDate"] if games else "no games yet"
 
     skaters = [
         {"playerId": r["playerId"], "name": r["name"], "position": r["position"],
@@ -175,7 +178,6 @@ def main():
         for r in src["lines"]
         if r["team"] == TEAM and r["situation"] == "5on5" and float(r["icetime"]) >= 600
     ]
-
     # Every NHL skater at 5-on-5, for league percentiles.
     league_skaters = [
         {"playerId": r["playerId"], "name": r["name"], "team": r["team"],
@@ -183,11 +185,15 @@ def main():
         for r in src["skaters"] if r["situation"] == "5on5"
     ]
 
-    # Game logs for each Sharks skater, Sharks games only.
-    game_log_url = f"{BASE}/careers/gameByGame/regular/skaters/{{playerId}}.csv"
+    # Game logs for each Sharks skater and goalie, Sharks games only.
+    def career(kind, pid):
+        key = f"{kind}:{pid}"
+        if key not in logs:
+            logs[key] = fetch(f"{BASE}/careers/gameByGame/regular/{kind}/{pid}.csv")
+        return logs[key]
     skater_games = []
-    for pid in sorted({s["playerId"] for s in skaters}):
-        for r in fetch(game_log_url.format(playerId=pid)):
+    for pid in sorted({sk["playerId"] for sk in skaters}):
+        for r in career("skaters", pid):
             if r["season"] != season or r["playerTeam"] != TEAM or r["situation"] not in ("5on5", "all"):
                 continue
             skater_games.append({
@@ -196,12 +202,9 @@ def main():
                 "situation": r["situation"], **pick(r, GAME_COLS),
             })
     skater_games.sort(key=lambda g: (g["playerId"], g["gameDate"], g["situation"]))
-
-    # Game logs for each Sharks goalie, Sharks games only, all situations.
-    goalie_log_url = f"{BASE}/careers/gameByGame/regular/goalies/{{playerId}}.csv"
     goalie_games = []
     for pid in sorted({g["playerId"] for g in goalies}):
-        for r in fetch(goalie_log_url.format(playerId=pid)):
+        for r in career("goalies", pid):
             if r["season"] != season or r["playerTeam"] != TEAM or r["situation"] != "all":
                 continue
             goalie_games.append({
@@ -212,49 +215,87 @@ def main():
 
     # Official NHL standings and special teams for all teams.
     season_id = f"{season}{int(season) + 1}"
-    nhl_url = ("https://api.nhle.com/stats/rest/en/team/summary"
-               f"?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2")
     nhl_teams = [
         {"teamFullName": t["teamFullName"], **{k: t.get(k) for k in NHL_TEAM_FIELDS}}
-        for t in fetch_json(nhl_url)["data"]
+        for t in fetch_json(NHL_URL.format(season_id=season_id))["data"]
     ]
-
     # NHL EDGE puck-and-player tracking for each Sharks skater.
-    edge_url = f"https://api-web.nhle.com/v1/edge/skater-detail/{{playerId}}/{season_id}/2"
     seen, edge = set(), []
     for sk in skaters:
         if sk["playerId"] in seen:
             continue
         seen.add(sk["playerId"])
         try:
-            edge.append(edge_row(sk, fetch_json(edge_url.format(playerId=sk["playerId"]))))
-        except Exception as e:  # a skater with no EDGE data yet
-            print(f"no EDGE data for {sk['name']}: {e}")
+            edge.append(edge_row(sk, fetch_json(EDGE_URL.format(playerId=sk["playerId"], season_id=season_id))))
+        except Exception as e:  # a skater with no EDGE data
+            print(f"{season}: no EDGE data for {sk['name']}: {e}")
 
-    code = open(os.path.abspath(__file__), encoding="utf-8").read()
-    datasets = {
-        "skaters": (skaters, urls["skaters"]),
-        "goalies": (goalies, urls["goalies"]),
-        "games": (games, urls["games"]),
-        "league": (league, urls["teams"]),
-        "lines": (lines, urls["lines"]),
-        "leagueSkaters": (league_skaters, urls["skaters"]),
-        "skaterGames": (skater_games, game_log_url),
-        "nhlTeams": (nhl_teams, nhl_url),
-        "edge": (edge, edge_url),
-        "goalieGames": (goalie_games, goalie_log_url),
+    out = {
+        "skaters": skaters, "goalies": goalies, "games": games, "league": league, "lines": lines,
+        "leagueSkaters": league_skaters, "skaterGames": skater_games, "nhlTeams": nhl_teams,
+        "edge": edge, "goalieGames": goalie_games,
     }
+    for rows in out.values():
+        for row in rows:
+            row["season"] = season
+    through = games[-1]["gameDate"] if games else "no games yet"
+    return out, through
+
+
+NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
+EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
+INPUTS = {
+    "skaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
+    "goalies": f"{BASE}/seasonSummary/<season>/regular/goalies.csv",
+    "games": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv",
+    "league": f"{BASE}/seasonSummary/<season>/regular/teams.csv",
+    "lines": f"{BASE}/seasonSummary/<season>/regular/lines.csv",
+    "leagueSkaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
+    "skaterGames": f"{BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
+    "nhlTeams": NHL_URL.replace("{season_id}", "<seasonId>"),
+    "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
+    "goalieGames": f"{BASE}/careers/gameByGame/regular/goalies/<playerId>.csv",
+}
+
+
+def main():
+    args = sys.argv[1:]
+    suffix = ""
+    if "--suffix" in args:
+        i = args.index("--suffix")
+        suffix = args[i + 1]
+        del args[i:i + 2]
+    out_dir = args[0]
+    today = datetime.date.today()
+    seasons = args[1:] or [str(today.year if today.month >= 9 else today.year - 1)]
+
+    logs, combined, throughs = {}, {}, []
+    for season in seasons:
+        rows, through = build_season(season, logs)
+        throughs.append(f"{season}: {through}")
+        for name, part in rows.items():
+            combined.setdefault(name, []).extend(part)
+        print(f"{season}: games through {through}")
+
+    # Compact JSON: column names once, then one list of values per row.
+    code = open(os.path.abspath(__file__), encoding="utf-8").read()
     os.makedirs(out_dir, exist_ok=True)
-    for name, (rows, url) in datasets.items():
+    for name, rows in combined.items():
+        columns = []
+        for row in rows:
+            for c in row:
+                if c not in columns:
+                    columns.append(c)
         meta = [
             {"label": "build_data.py", "value": code, "type": "code", "lang": "python"},
-            {"label": "Input", "value": url},
-            {"label": "Games through", "value": through},
+            {"label": "Input", "value": INPUTS[name]},
+            {"label": "Seasons", "value": ", ".join(seasons)},
+            {"label": "Games through", "value": "; ".join(throughs)},
         ]
-        with open(os.path.join(out_dir, f"{name}.json"), "w", encoding="utf-8") as f:
-            json.dump({"rows": rows, "meta": meta}, f, separators=(",", ":"))
-        print(f"{name}: {len(rows)} rows")
-    print(f"games through {through}")
+        payload = {"columns": columns, "rows": [[row.get(c) for c in columns] for row in rows], "meta": meta}
+        with open(os.path.join(out_dir, f"{name}{suffix}.json"), "w", encoding="utf-8") as f:
+            json.dump(payload, f, separators=(",", ":"))
+        print(f"{name}{suffix}: {len(rows)} rows")
 
 
 if __name__ == "__main__":

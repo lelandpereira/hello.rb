@@ -8,9 +8,13 @@ NHL's official team summary (record, power play, penalty kill, faceoffs) from `a
 Sharks skater's NHL EDGE tracking numbers (speed, distance, shot speed, zone time) from `api-web.nhle.com`.
 
 ```bash
-python3 sharks-dashboard/build_data.py OUT_DIR 2026
+python3 sharks-dashboard/build_data.py OUT_DIR
+python3 sharks-dashboard/build_data.py OUT_DIR 2021 2022 2023 2024 2025 --suffix Archive
 ```
 
-`2026` is MoneyPuck's label for the 2026-27 season. The script only filters to the Sharks and keeps
+The first builds the season under way (MoneyPuck labels seasons by their start year, so 2026 is
+2026-27); the daily refresh runs this. The second builds the past seasons the dashboard's season
+selector offers, into files ending in `Archive`. Files are compact JSON (column names once, then a
+list of values per row), which the dashboard turns back into rows. The script only filters to the Sharks and keeps
 the columns the dashboard uses; every percentage and rate is worked out on the dashboard itself, so
 each number there traces back to MoneyPuck's own counts.
