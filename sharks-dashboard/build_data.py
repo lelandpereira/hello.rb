@@ -25,6 +25,8 @@ import io
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 
 TEAM = "SJS"
@@ -78,19 +80,45 @@ GAME_COLS = [
     "OnIce_F_mediumDangerShots", "OnIce_A_mediumDangerShots",
     "OnIce_F_highDangerShots", "OnIce_A_highDangerShots",
     "OffIce_F_xGoals", "OffIce_A_xGoals",
+    "gameScore",  # whole-game Game Score (Dom Luszczyszyn's formula); the same on every situation row
 ]
 
 
+def download(url, timeout, check, tries=4):
+    """GET url and return check(text); retry when the transfer fails or check finds it cut short."""
+    for attempt in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return check(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:  # nothing there (e.g. a skater with no EDGE data): no point retrying
+                raise
+            err = e
+        except Exception as e:  # dropped connections, short reads, truncated files
+            err = e
+        if attempt == tries - 1:
+            raise IOError(f"download failed after {tries} tries: {url}: {err}")
+        time.sleep(2 * (attempt + 1))
+
+
+def complete_csv(text):
+    # MoneyPuck sends no Content-Length, so a dropped connection can leave a partial file.
+    # A whole file ends with a newline and its last row has every column.
+    if not text.endswith("\n"):
+        raise IOError("file cut off mid-line")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if rows and (None in rows[-1] or any(v is None for v in rows[-1].values())):
+        raise IOError("last row incomplete")
+    return rows
+
+
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return list(csv.DictReader(io.StringIO(resp.read().decode("utf-8"))))
+    return download(url, 120, complete_csv)
 
 
 def fetch_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    return download(url, 60, json.loads)
 
 
 def edge_row(player, d):
@@ -181,7 +209,7 @@ def build_season(season, logs):
     # Every NHL skater at 5-on-5, for league percentiles.
     league_skaters = [
         {"playerId": r["playerId"], "name": r["name"], "team": r["team"],
-         "position": r["position"], **pick(r, GAME_COLS)}
+         "position": r["position"], "games_played": num(r["games_played"]), **pick(r, GAME_COLS)}
         for r in src["skaters"] if r["situation"] == "5on5"
     ]
 
