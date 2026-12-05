@@ -3,7 +3,8 @@
 Downloads MoneyPuck's season-summary and game-by-game CSVs, keeps the
 Sharks' rows (plus league-wide 5-on-5 team and skater tables for ranks and
 percentiles, and each Sharks skater's game log), adds the NHL's official
-team summary and each Sharks skater's NHL EDGE tracking numbers, keeps only
+team summary, each team's NHL EDGE zone time and each Sharks skater's NHL
+EDGE tracking numbers, keeps only
 the columns the dashboard reads, and writes one JSON file per dataset. It filters and renames nothing else: every
 number is MoneyPuck's own count, so the dashboard's percentages and rates
 can be traced back to these rows.
@@ -121,10 +122,18 @@ def fetch_json(url):
     return download(url, 60, json.loads)
 
 
-def edge_row(player, d):
-    """Flatten one NHL EDGE skater-detail answer into a row (percentiles are EDGE's own, 0-1)."""
+def strength(zone_time, code="es"):
+    """The one row of an EDGE zoneTimeDetails list for a strength ("es" is even strength)."""
+    return next((z for z in zone_time.get("zoneTimeDetails") or [] if z.get("strengthCode") == code), {})
+
+
+def edge_row(player, d, zone_time):
+    """Flatten one skater's NHL EDGE skater-detail and skater-zone-time answers into a row.
+    Shares and percentiles are EDGE's own, 0-1; percentiles are against skaters at his position."""
     speed = d.get("skatingSpeed") or {}
     zone = d.get("zoneTimeDetails") or {}
+    es = strength(zone_time)
+    starts = zone_time.get("zoneStarts") or {}
     def g(o, *path):
         for k in path:
             o = (o or {}).get(k)
@@ -136,6 +145,20 @@ def edge_row(player, d):
         "distance": g(d, "totalDistanceSkated", "imperial"), "distancePct": g(d, "totalDistanceSkated", "percentile"),
         "shotSpeed": g(d, "topShotSpeed", "imperial"), "shotSpeedPct": g(d, "topShotSpeed", "percentile"),
         "ozTimeEs": zone.get("offensiveZoneEvPctg"), "ozTimeEsPct": zone.get("offensiveZoneEvPercentile"),
+        # Even-strength time split by zone, the league average at his position, and his zone starts.
+        "ozEs": es.get("offensiveZonePctg"), "nzEs": es.get("neutralZonePctg"), "dzEs": es.get("defensiveZonePctg"),
+        "ozEsPct": es.get("offensiveZonePercentile"), "ozEsLeague": es.get("offensiveZoneLeagueAvg"),
+        "nzEsLeague": es.get("neutralZoneLeagueAvg"), "dzEsLeague": es.get("defensiveZoneLeagueAvg"),
+        "ozStarts": starts.get("offensiveZoneStartsPctg"), "ozStartsPct": starts.get("offensiveZoneStartsPctgPercentile"),
+    }
+
+
+def team_zone_row(zone_time):
+    """One team's even-strength zone time from NHL EDGE, with EDGE's league rank (1 = most)."""
+    es = strength(zone_time)
+    return {
+        "ozEs": es.get("offensiveZonePctg"), "nzEs": es.get("neutralZonePctg"), "dzEs": es.get("defensiveZonePctg"),
+        "ozEsRank": es.get("offensiveZoneRank"), "ozEsLeague": es.get("offensiveZoneLeagueAvg"),
     }
 
 
@@ -244,9 +267,15 @@ def build_season(season, logs):
     # Official NHL standings and special teams for all teams.
     season_id = f"{season}{int(season) + 1}"
     nhl_teams = [
-        {"teamFullName": t["teamFullName"], **{k: t.get(k) for k in NHL_TEAM_FIELDS}}
+        {"teamFullName": t["teamFullName"], "teamId": t["teamId"], **{k: t.get(k) for k in NHL_TEAM_FIELDS}}
         for t in fetch_json(NHL_URL.format(season_id=season_id))["data"]
     ]
+    # Each team's even-strength zone time from NHL EDGE.
+    for t in nhl_teams:
+        try:
+            t.update(team_zone_row(fetch_json(EDGE_TEAM_URL.format(teamId=t["teamId"], season_id=season_id))))
+        except Exception as e:
+            print(f"{season}: no EDGE zone time for {t['teamFullName']}: {e}")
     # NHL EDGE puck-and-player tracking for each Sharks skater.
     seen, edge = set(), []
     for sk in skaters:
@@ -254,7 +283,13 @@ def build_season(season, logs):
             continue
         seen.add(sk["playerId"])
         try:
-            edge.append(edge_row(sk, fetch_json(EDGE_URL.format(playerId=sk["playerId"], season_id=season_id))))
+            detail = fetch_json(EDGE_URL.format(playerId=sk["playerId"], season_id=season_id))
+            try:
+                zone_time = fetch_json(EDGE_ZONE_URL.format(playerId=sk["playerId"], season_id=season_id))
+            except Exception as e:
+                print(f"{season}: no EDGE zone time for {sk['name']}: {e}")
+                zone_time = {}
+            edge.append(edge_row(sk, detail, zone_time))
         except Exception as e:  # a skater with no EDGE data
             print(f"{season}: no EDGE data for {sk['name']}: {e}")
 
@@ -272,6 +307,8 @@ def build_season(season, logs):
 
 NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
 EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
+EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{season_id}/2"
+EDGE_TEAM_URL = "https://api-web.nhle.com/v1/edge/team-zone-time-details/{teamId}/{season_id}/2"
 INPUTS = {
     "skaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
     "goalies": f"{BASE}/seasonSummary/<season>/regular/goalies.csv",
@@ -280,8 +317,10 @@ INPUTS = {
     "lines": f"{BASE}/seasonSummary/<season>/regular/lines.csv",
     "leagueSkaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
     "skaterGames": f"{BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
-    "nhlTeams": NHL_URL.replace("{season_id}", "<seasonId>"),
-    "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
+    "nhlTeams": NHL_URL.replace("{season_id}", "<seasonId>") + " and "
+                + EDGE_TEAM_URL.replace("{teamId}", "<teamId>").replace("{season_id}", "<seasonId>"),
+    "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + " and "
+            + EDGE_ZONE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
     "goalieGames": f"{BASE}/careers/gameByGame/regular/goalies/<playerId>.csv",
 }
 

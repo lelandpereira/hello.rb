@@ -4,8 +4,9 @@
 and writes the JSON files the dashboard reads: skaters, goalies, the team game log, all 32 teams at
 5-on-5 (for league ranks), lines and pairings, every NHL skater at 5-on-5 (for league percentiles),
 and each Sharks skater's game log (for last-10-game splits and the player page). It also pulls the
-NHL's official team summary (record, power play, penalty kill, faceoffs) from `api.nhle.com` and each
-Sharks skater's NHL EDGE tracking numbers (speed, distance, shot speed, zone time) from `api-web.nhle.com`.
+NHL's official team summary (record, power play, penalty kill, faceoffs) from `api.nhle.com`, and
+from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and each Sharks skater's
+tracking numbers (speed, distance, shot speed, even-strength zone time and zone starts).
 
 ```bash
 python3 sharks-dashboard/build_data.py OUT_DIR
