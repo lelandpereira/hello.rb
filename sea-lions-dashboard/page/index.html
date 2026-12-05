@@ -1,0 +1,342 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<link rel="stylesheet" href="sl.css">
+<div class="sl" id="sl">
+  <header class="sl-head" id="top">
+    <div class="sl-headline">
+      <p class="sl-kicker">PWHL analytics · <span data-draw="sum" data-source="teamSummary" data-field="label" data-row="0">—</span></p>
+      <h1 class="sl-title" id="title">Sea Lions Dashboard</h1>
+      <p class="sl-sub">Showing the <b data-draw="sum" data-source="teamSummary" data-field="name" data-row="0">—</b>.</p>
+    </div>
+    <div class="sl-controls" id="controls">
+      <label class="sl-control">Season
+        <select id="season-pick" class="dash-select" data-draw="seasonPick" data-source="seasons" aria-label="Season"></select>
+      </label>
+      <label class="sl-control">Team
+        <select id="team-pick" class="dash-select" data-draw="teamPick" data-source="teams" aria-label="Team"></select>
+      </label>
+      <label class="sl-check"><input type="checkbox" id="regress-toggle"> Regress small samples</label>
+      <button type="button" class="sl-btn" id="refresh-btn" hidden>Refresh data</button>
+    </div>
+
+    <p class="sl-lede" id="lede-zero" data-when="zero" hidden>No <span data-draw="sum" data-source="teamSummary" data-field="nick" data-row="0">—</span> games yet.<span data-when="zero next"> Opener <b data-draw="sum" data-source="teamSummary" data-field="nextText" data-row="0">—</b>.</span></p>
+    <p class="sl-lede" id="lede-played" data-when="played" hidden>The <span data-draw="sum" data-source="teamSummary" data-field="nick" data-row="0">—</span>: <b data-draw="sum" data-source="teamSummary" data-field="points" data-row="0">—</b> points from <b data-draw="sum" data-source="teamSummary" data-field="gp" data-row="0">—</b> games, <b data-draw="sum" data-source="teamSummary" data-field="rankLabel" data-row="0">—</b> of <span data-draw="sum" data-source="teamSummary" data-field="nTeams" data-row="0">—</span>. They have taken <b data-draw="sum" data-source="teamSummary" data-field="xgPct5" data-row="0">—</b>% of 5-on-5 expected goals, <b data-draw="sum" data-source="teamSummary" data-field="last5Xg" data-row="0">—</b>% over the last <span data-draw="sum" data-source="teamSummary" data-field="lastN" data-row="0">—</span>.<span data-when="played small"> Early days: <span data-draw="konst" data-k="smallTeamGames">—</span> games is roughly where team shares start to mean much.</span></p>
+    <p class="sl-note" id="fallback-note" data-when="fallback" hidden>The team picked, <b data-draw="sum" data-source="teamSummary" data-field="wanted" data-row="0">—</b>, didn't play in <span data-draw="sum" data-source="teamSummary" data-field="label" data-row="0">—</span> (the Sea Lions' first season is 2026-27), so this shows that season's top team. Pick another team above.</p>
+    <p class="sl-note sl-reg-note" id="regress-note" data-when="regressed" hidden>Regressed view: each share is blended with 50% as if the team or player had <span data-draw="konst" data-k="regShare">—</span> more league-average shots, each power play and penalty kill with the league rate over <span data-draw="konst" data-k="regPP">—</span> more chances, and each goalie with the league save rate over <span data-draw="konst" data-k="regSv">—</span> more shots. Counts, ranks of counts and the shot map are unchanged.</p>
+
+    <p class="sl-refresh-msg" data-refresh-msg="starting" hidden>Starting the refresh… If Claude asks whether this page may use Claude Code Remote, choose Allow.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="running" hidden>Refresh started. It takes about 5 minutes; then reload the page. HockeyTech posts a game's play-by-play and shifts within an hour or so of the final horn.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="consent" hidden>This page needs your permission to use the Claude Code Remote connector. Allow it when asked, or turn it on in this page's Permissions menu, then press Refresh data again.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="notool" hidden>Your Claude Code Remote connector doesn't offer starting scheduled tasks here, so this button can't refresh. Ask Claude to run the "Sea Lions dashboard daily refresh" task; it also runs by itself every morning.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="reauth" hidden>Claude Code Remote needs reconnecting. Reconnect it in claude.ai Settings → Connectors, then press Refresh data again.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="missing" hidden>Refresh isn't available in this view. Open the dashboard on claude.ai while signed in, or ask Claude to run the "Sea Lions dashboard daily refresh" task.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="failed" hidden>The refresh task didn't start. Ask Claude to check the "Sea Lions dashboard daily refresh" task.</p>
+    <p class="sl-refresh-msg" data-refresh-msg="unsure" hidden>Couldn't confirm the refresh started. Wait a few minutes and reload before pressing again, so it doesn't run twice.</p>
+    <p class="sl-refresh-detail" data-refresh-detail hidden>Details to pass on to Claude: <code data-draw="refreshDetail">—</code></p>
+    <p class="sl-asof">Games through <span data-draw="sum" data-source="teamSummary" data-field="through" data-row="0" data-empty="no finished games yet">—</span>. The current season is rebuilt every morning from the PWHL's HockeyTech feed; past seasons are final.</p>
+  </header>
+
+  <nav class="sl-nav" role="tablist" aria-label="Dashboard sections">
+    <button type="button" role="tab" id="tab-team" aria-controls="team" aria-selected="true">Team</button>
+    <button type="button" role="tab" id="tab-skaters" aria-controls="skaters" aria-selected="false" tabindex="-1">Skaters</button>
+    <button type="button" role="tab" id="tab-player" aria-controls="player" aria-selected="false" tabindex="-1">Player</button>
+    <button type="button" role="tab" id="tab-lines" aria-controls="lines" aria-selected="false" tabindex="-1">Lines</button>
+    <button type="button" role="tab" id="tab-goalies" aria-controls="goalies" aria-selected="false" tabindex="-1">Goalies</button>
+    <button type="button" role="tab" id="tab-shots" aria-controls="shots" aria-selected="false" tabindex="-1">Shot map</button>
+  </nav>
+
+  <!-- ============================== Team ============================== -->
+  <section class="sl-panel" id="team" role="tabpanel" aria-labelledby="tab-team">
+    <h2 class="sl-print-title">Team</h2>
+
+    <div class="sl-zero" id="zero-state" data-when="zero" hidden>
+      <div class="sl-card" id="upcoming-zero">
+        <h3>Upcoming games</h3>
+        <div class="sl-tablewrap">
+          <table class="sl-table" data-source="schedule" data-row-key="gameId">
+            <thead><tr><th data-field="date">Date</th><th data-field="ha"></th><th data-field="oppName">Opponent</th><th data-field="start">Start</th></tr></thead>
+            <tbody data-draw="scheduleBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="sl-card" id="roster-zero" data-when="current" hidden>
+        <h3>Roster, and where they played before</h3>
+        <p class="sl-note">Each player's PWHL teams before this season and their latest earlier season, from the league's 2023-24 to 2025-26 play-by-play. Open the Player tab for season-by-season detail and league percentiles at the time.</p>
+        <div class="sl-tablewrap">
+          <table class="sl-table" data-source="rosterBefore" data-row-key="playerId">
+            <thead><tr>
+              <th data-field="jersey" class="num">#</th><th data-field="name">Player</th><th data-field="pos">Pos</th><th data-field="prevTeams">PWHL teams before</th>
+              <th data-field="lastLabel">Latest season</th><th data-field="lastGP" class="num">GP</th><th data-field="lastPts" class="num">P</th>
+              <th data-field="lastXgPct5" class="num">5v5 xG%</th><th data-field="lastSvPct" class="num">Sv%</th><th data-field="lastGsax" class="num">GSAx</th>
+            </tr></thead>
+            <tbody data-draw="rosterBody"></tbody>
+          </table>
+        </div>
+        <div class="sl-tip-host" data-draw="tip"></div>
+      </div>
+    </div>
+
+    <div class="sl-played" id="played-state" data-when="played" hidden>
+      <div class="sl-cards" id="team-cards">
+        <div class="sl-card sl-kpi" id="kpi-points">
+          <h3>Points</h3>
+          <div class="sl-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="teamSummary" data-field="points" data-row="0">—</span></div>
+          <p class="sl-kpi-meta"><span data-draw="sum" data-source="teamSummary" data-field="rankLabel" data-row="0">—</span> of <span data-draw="sum" data-source="teamSummary" data-field="nTeams" data-row="0">—</span> · <span data-draw="sum" data-source="teamSummary" data-field="pointPct" data-row="0">—</span>% of points available</p>
+          <p class="sl-kpi-meta">Record <span data-draw="sum" data-source="teamSummary" data-field="record" data-row="0">—</span> (regulation wins, overtime and shootout wins, overtime and shootout losses, regulation losses: 3-2-1-0 points)</p>
+        </div>
+        <div class="sl-card sl-kpi" id="kpi-xg">
+          <h3>5-on-5 xG share <span class="sl-reg-badge">regressed</span></h3>
+          <div class="sl-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="teamSummary" data-field="xgPct5" data-row="0">—</span><span class="sl-unit">%</span></div>
+          <p class="sl-kpi-meta"><span data-draw="sum" data-source="teamSummary" data-field="xgRankLabel" data-row="0">—</span> of <span data-draw="sum" data-source="teamSummary" data-field="nTeams" data-row="0">—</span> · last <span data-draw="sum" data-source="teamSummary" data-field="lastN" data-row="0">—</span> games <span data-draw="sum" data-source="teamSummary" data-field="last5Xg" data-row="0">—</span>%</p>
+          <p class="sl-kpi-meta">90% range <span data-draw="sum" data-source="teamSummary" data-field="xgLo" data-row="0">—</span>–<span data-draw="sum" data-source="teamSummary" data-field="xgHi" data-row="0">—</span>% · n = <span data-draw="sum" data-source="teamSummary" data-field="nXg" data-row="0">—</span> shots on goal</p>
+        </div>
+        <div class="sl-card sl-kpi" id="kpi-share">
+          <h3>5-on-5 shot share <span class="sl-reg-badge">regressed</span></h3>
+          <div class="sl-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="teamSummary" data-field="sharePct5" data-row="0">—</span><span class="sl-unit">%</span></div>
+          <p class="sl-kpi-meta"><span data-draw="sum" data-source="teamSummary" data-field="shareRankLabel" data-row="0">—</span> of <span data-draw="sum" data-source="teamSummary" data-field="nTeams" data-row="0">—</span> · last <span data-draw="sum" data-source="teamSummary" data-field="lastN" data-row="0">—</span> games <span data-draw="sum" data-source="teamSummary" data-field="last5Share" data-row="0">—</span>%</p>
+          <p class="sl-kpi-meta">Shots on goal plus blocked shots, a stand-in for Corsi: the feed records no missed shots. n = <span data-draw="sum" data-source="teamSummary" data-field="nShare" data-row="0">—</span></p>
+        </div>
+        <div class="sl-card sl-kpi" id="kpi-pp">
+          <h3>Power play <span class="sl-reg-badge">regressed</span></h3>
+          <div class="sl-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="teamSummary" data-field="ppPct" data-row="0">—</span><span class="sl-unit">%</span></div>
+          <p class="sl-kpi-meta"><span data-draw="sum" data-source="teamSummary" data-field="ppRankLabel" data-row="0">—</span> of <span data-draw="sum" data-source="teamSummary" data-field="nTeams" data-row="0">—</span> · <span data-draw="sum" data-source="teamSummary" data-field="ppG" data-row="0">—</span> goals on <span data-draw="sum" data-source="teamSummary" data-field="ppO" data-row="0">—</span> chances</p>
+          <p class="sl-kpi-meta">90% range <span data-draw="sum" data-source="teamSummary" data-field="ppLo" data-row="0">—</span>–<span data-draw="sum" data-source="teamSummary" data-field="ppHi" data-row="0">—</span>%</p>
+        </div>
+        <div class="sl-card sl-kpi" id="kpi-pk">
+          <h3>Penalty kill <span class="sl-reg-badge">regressed</span></h3>
+          <div class="sl-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="teamSummary" data-field="pkPct" data-row="0">—</span><span class="sl-unit">%</span></div>
+          <p class="sl-kpi-meta"><span data-draw="sum" data-source="teamSummary" data-field="pkRankLabel" data-row="0">—</span> of <span data-draw="sum" data-source="teamSummary" data-field="nTeams" data-row="0">—</span> · <span data-draw="sum" data-source="teamSummary" data-field="pkGA" data-row="0">—</span> goals allowed on <span data-draw="sum" data-source="teamSummary" data-field="pkO" data-row="0">—</span> kills</p>
+          <p class="sl-kpi-meta">90% range <span data-draw="sum" data-source="teamSummary" data-field="pkLo" data-row="0">—</span>–<span data-draw="sum" data-source="teamSummary" data-field="pkHi" data-row="0">—</span>%</p>
+        </div>
+        <div class="sl-card sl-kpi" id="kpi-goals">
+          <h3>Goal differential</h3>
+          <div class="sl-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="teamSummary" data-field="gd" data-row="0">—</span></div>
+          <p class="sl-kpi-meta"><span data-draw="sum" data-source="teamSummary" data-field="gf" data-row="0">—</span> for, <span data-draw="sum" data-source="teamSummary" data-field="ga" data-row="0">—</span> against, all situations (official)</p>
+        </div>
+      </div>
+
+      <div class="sl-card" id="rolling">
+        <h3>5-on-5 shares, rolling <span data-draw="konst" data-k="roll">—</span>-game windows</h3>
+        <p class="sl-note">Each point pools the last <span data-draw="konst" data-k="roll">—</span> games' counts. Faint dots are single games. Above 50% the team out-chanced its opponents.</p>
+        <div class="sl-legend"><span class="sl-key sl-key-xg"></span>Expected-goal share <span class="sl-key sl-key-share"></span>Shot share (on goal + blocked) <span class="sl-key sl-key-dot"></span>One game's xG share</div>
+        <div class="sl-chart" id="roll-chart" data-draw="rollChart" data-source="teamGameLog" role="img" aria-label="Rolling five-game 5-on-5 expected-goal share and shot share, game by game"></div>
+      </div>
+
+      <div class="sl-card" id="league-table">
+        <h3>League table</h3>
+        <p class="sl-note">Official standings, with 5-on-5 shares from the play-by-play and special teams from the official box scores. Point at a share for its 90% range.</p>
+        <div class="sl-tablewrap">
+          <table class="sl-table" data-source="teamTable" data-row-key="team">
+            <thead><tr>
+              <th data-field="rank" class="num">Rank</th><th data-field="name">Team</th><th data-field="gp" class="num">GP</th><th data-field="record" class="num">RW-OTW-OTL-L</th>
+              <th data-field="points" class="num">Pts</th><th data-field="pointPct" class="num">Pts%</th><th data-field="gd" class="num">GD</th>
+              <th data-field="xgPct5" class="num">5v5 xG%</th><th data-field="sharePct5" class="num">5v5 shot share</th><th data-field="ppPct" class="num">PP%</th><th data-field="pkPct" class="num">PK%</th>
+            </tr></thead>
+            <tbody data-draw="teamTableBody"></tbody>
+          </table>
+        </div>
+        <div class="sl-tip-host" data-draw="tip"></div>
+      </div>
+
+      <div class="sl-card" id="game-log">
+        <h3>Game log</h3>
+        <div class="sl-tablewrap">
+          <table class="sl-table" data-source="teamGameLog" data-row-key="gameId">
+            <thead><tr>
+              <th data-field="date">Date</th><th data-field="ha"></th><th data-field="opp">Opp</th><th data-field="result">Result</th><th data-field="score" class="num">Score</th>
+              <th data-field="sogF" class="num">SOG for</th><th data-field="sogA" class="num">SOG against</th><th data-field="xgF5" class="num">5v5 xGF</th><th data-field="xgA5" class="num">5v5 xGA</th><th data-field="xgPct5" class="num">5v5 xG%</th>
+            </tr></thead>
+            <tbody data-draw="gameLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sl-card" id="upcoming" data-when="played upcoming" hidden>
+        <h3>Next games</h3>
+        <div class="sl-tablewrap">
+          <table class="sl-table" data-source="schedule" data-row-key="gameId">
+            <thead><tr><th data-field="date">Date</th><th data-field="ha"></th><th data-field="oppName">Opponent</th><th data-field="start">Start</th></tr></thead>
+            <tbody data-draw="scheduleBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Skaters ============================== -->
+  <section class="sl-panel" id="skaters" role="tabpanel" aria-labelledby="tab-skaters" hidden>
+    <h2 class="sl-print-title">Skaters</h2>
+    <div class="sl-card">
+      <p class="sl-note">Select a column to sort, or a name to open that player's page. Scoring, ice time and individual xG (ixG) are all situations; shares are 5-on-5 with the skater on the ice. Rel xG% is the team's 5-on-5 xG share with the skater on the ice minus with them off it, in the games they played. Percentiles (pctl) rank against every league skater this season with at least <b data-draw="sum" data-source="skaterTable" data-field="minPool" data-row="0">—</b> 5-on-5 minutes (<span data-draw="sum" data-source="skaterTable" data-field="poolSize" data-row="0">—</span> skaters). A dot marks fewer than <span data-draw="konst" data-k="smallSkater5v5">—</span> 5-on-5 minutes: read those shares loosely. Point at a share for its 90% range.</p>
+      <p class="sl-empty" data-when="zero" hidden>No games played yet: this table fills in after the first game.</p>
+      <div class="sl-tablewrap">
+        <table class="sl-table sl-sortable" id="skater-table" data-source="skaterTable" data-row-key="playerId">
+          <thead><tr>
+            <th data-field="name" data-sort="text">Skater</th><th data-field="pos" data-sort="text">Pos</th><th data-field="gp" class="num" data-sort="num">GP</th>
+            <th data-field="toiGP" class="num" data-sort="toi">TOI/GP</th><th data-field="toi5" class="num" data-sort="num">5v5 min</th>
+            <th data-field="g" class="num" data-sort="num">G</th><th data-field="a" class="num" data-sort="num">A</th><th data-field="pts" class="num" data-sort="num">P</th>
+            <th data-field="ixg" class="num" data-sort="num">ixG</th><th data-field="gax" class="num" data-sort="num">G − ixG</th>
+            <th data-field="xgPct5" class="num" data-sort="num">5v5 xG% <span class="sl-reg-badge">reg.</span></th><th data-field="relXg" class="num" data-sort="num">Rel xG%</th>
+            <th data-field="sharePct5" class="num" data-sort="num">5v5 shot share</th>
+            <th data-field="pctXg" class="num" data-sort="num">xG% pctl</th><th data-field="pctIxg60" class="num" data-sort="num">ixG/60 pctl</th><th data-field="pctP60" class="num" data-sort="num">P/60 pctl</th>
+          </tr></thead>
+          <tbody data-draw="skaterBody"></tbody>
+        </table>
+      </div>
+      <div class="sl-tip-host" data-draw="tip"></div>
+    </div>
+  </section>
+
+  <!-- ============================== Player ============================== -->
+  <section class="sl-panel" id="player" role="tabpanel" aria-labelledby="tab-player" hidden>
+    <h2 class="sl-print-title">Player</h2>
+    <div class="sl-controls">
+      <label class="sl-control">Player
+        <select id="player-pick" class="dash-select" data-draw="playerPick" data-source="playerList" aria-label="Player"></select>
+      </label>
+    </div>
+    <h3 class="sl-player-name"><span data-draw="sum" data-source="playerList" data-field="name" data-where="showing=true">—</span> <span class="sl-muted" data-draw="sum" data-source="playerList" data-field="pos" data-where="showing=true">—</span></h3>
+
+    <div class="sl-card" id="player-split" data-when-player="skater played">
+      <h3>This season against the last <span data-draw="konst" data-k="roll">—</span> games</h3>
+      <div class="sl-tablewrap">
+        <table class="sl-table" data-source="playerSplit" data-row-key="split">
+          <thead><tr><th data-field="split"></th><th data-field="games" class="num">GP</th><th data-field="toiGP" class="num">TOI/GP</th><th data-field="ptsGP" class="num">P/GP</th><th data-field="ixgGP" class="num">ixG/GP</th><th data-field="xgPct5" class="num">5v5 xG%</th></tr></thead>
+          <tbody data-draw="splitBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sl-card" id="player-games" data-when-player="skater played">
+      <h3>Game log</h3>
+      <div class="sl-tablewrap">
+        <table class="sl-table" data-source="playerGames" data-row-key="gameId">
+          <thead><tr><th data-field="date">Date</th><th data-field="ha"></th><th data-field="opp">Opp</th><th data-field="toiText" class="num">TOI</th><th data-field="toi5" class="num">5v5 min</th>
+            <th data-field="g" class="num">G</th><th data-field="a" class="num">A</th><th data-field="iSog" class="num">SOG</th><th data-field="ixg" class="num">ixG</th><th data-field="xgF5" class="num">5v5 xGF</th><th data-field="xgA5" class="num">5v5 xGA</th></tr></thead>
+          <tbody data-draw="playerGamesBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <p class="sl-empty" data-when-player="skater unplayed" hidden>No games for this team yet this season.</p>
+    <p class="sl-empty" data-when-player="goalie" hidden>Goalies' seasons are on the Goalies tab.</p>
+
+    <div class="sl-card" id="before">
+      <h3 data-when="sj">Before San Jose</h3>
+      <h3 data-when="!sj" hidden>Earlier PWHL seasons</h3>
+      <p class="sl-note">From the league's play-by-play, 2023-24 to 2025-26. A percentile places the player among that season's league <span data-when-player="skater">skaters with at least <span data-draw="konst" data-k="histMin5v5">—</span> 5-on-5 minutes</span><span data-when-player="goalie" hidden>goalies who faced at least <span data-draw="konst" data-k="histMinShots">—</span> shots on goal</span>, at the time: 90 means better than 90% of them.</p>
+      <p class="sl-empty" data-empty-of="before" hidden>No earlier PWHL seasons: new to the league, or no games in its first three seasons.</p>
+      <div class="sl-tablewrap" data-when-player="skater">
+        <table class="sl-table" data-source="before" data-row-key="key">
+          <thead><tr><th data-field="label">Season</th><th data-field="team">Team</th><th data-field="gp" class="num">GP</th><th data-field="g" class="num">G</th><th data-field="a" class="num">A</th><th data-field="pts" class="num">P</th>
+            <th data-field="ptsGP" class="num">P/GP</th><th data-field="toi5" class="num">5v5 min</th><th data-field="xgPct5" class="num">5v5 xG%</th>
+            <th data-field="pctXg" class="num">xG% pctl</th><th data-field="pctP60" class="num">P/60 pctl</th><th data-field="pctIxg60" class="num">ixG/60 pctl</th></tr></thead>
+          <tbody data-draw="beforeBody"></tbody>
+        </table>
+      </div>
+      <div class="sl-tablewrap" data-when-player="goalie" hidden>
+        <table class="sl-table" data-source="before" data-row-key="key">
+          <thead><tr><th data-field="label">Season</th><th data-field="team">Team</th><th data-field="gp" class="num">GP</th><th data-field="sa" class="num">Shots</th><th data-field="ga" class="num">GA</th>
+            <th data-field="svPct" class="num">Sv%</th><th data-field="xga" class="num">xGA</th><th data-field="gsax" class="num">GSAx</th><th data-field="pctSv" class="num">Sv% pctl</th><th data-field="pctGsax" class="num">GSAx pctl</th></tr></thead>
+          <tbody data-draw="beforeGoalieBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== Lines ============================== -->
+  <section class="sl-panel" id="lines" role="tabpanel" aria-labelledby="tab-lines" hidden>
+    <h2 class="sl-print-title">Lines</h2>
+    <div class="sl-card">
+      <div class="sl-controls">
+        <label class="sl-control sl-range">Minimum 5-on-5 minutes together: <b data-draw="minLineVal">—</b>
+          <input type="range" id="min-line" min="0" max="150" step="5" value="10" aria-label="Minimum 5-on-5 minutes together">
+        </label>
+      </div>
+      <p class="sl-note">Forward trios and defence pairs from the shift charts: time is counted only while exactly those three forwards (or two defenders) were on the ice at 5-on-5. A dot marks under <span data-draw="konst" data-k="smallLine5v5">—</span> minutes together. Point at an xG% for its 90% range.</p>
+      <p class="sl-empty" data-empty-of="lineTable" hidden>No line or pair has played that many 5-on-5 minutes together yet. Lower the minimum.</p>
+      <div class="sl-tablewrap">
+        <table class="sl-table" data-source="lineTable" data-row-key="key">
+          <thead><tr><th data-field="unit">Unit</th><th data-field="names">Players</th><th data-field="games" class="num">GP</th><th data-field="toi" class="num">5v5 min</th>
+            <th data-field="xgF" class="num">xGF</th><th data-field="xgA" class="num">xGA</th><th data-field="xgPct" class="num">xG% <span class="sl-reg-badge">reg.</span></th><th data-field="sharePct" class="num">Shot share</th>
+            <th data-field="gF" class="num">GF</th><th data-field="gA" class="num">GA</th></tr></thead>
+          <tbody data-draw="lineBody"></tbody>
+        </table>
+      </div>
+      <div class="sl-tip-host" data-draw="tip"></div>
+    </div>
+  </section>
+
+  <!-- ============================== Goalies ============================== -->
+  <section class="sl-panel" id="goalies" role="tabpanel" aria-labelledby="tab-goalies" hidden>
+    <h2 class="sl-print-title">Goalies</h2>
+    <div class="sl-card">
+      <p class="sl-note">Goals saved above expected (GSAx) is the xG of the shots on goal a goalie faced minus the goals she allowed on them, using this dashboard's xG model; empty nets and shootouts are left out. Positive is good. A dot marks fewer than <span data-draw="konst" data-k="smallGoalieShots">—</span> shots: one soft goal moves these a lot. League save percentage on the same shots: <b data-draw="sum" data-source="goalieTable" data-field="leagueSv" data-row="0">—</b>%.</p>
+      <p class="sl-empty" data-empty-of="goalieTable" hidden>No shots faced yet this season.</p>
+      <div class="sl-tablewrap">
+        <table class="sl-table" data-source="goalieTable" data-row-key="playerId">
+          <thead><tr><th data-field="name">Goalie</th><th data-field="gp" class="num">GP</th><th data-field="minutes" class="num">Minutes</th><th data-field="sa" class="num">Shots</th><th data-field="ga" class="num">GA</th>
+            <th data-field="svPct" class="num">Sv% <span class="sl-reg-badge">reg.</span></th><th data-field="xga" class="num">xGA</th><th data-field="gsax" class="num">GSAx <span class="sl-reg-badge">reg.</span></th><th data-field="gsax100" class="num">GSAx/100 shots</th><th data-field="officialSv" class="num">Official Sv%</th></tr></thead>
+          <tbody data-draw="goalieBody"></tbody>
+        </table>
+      </div>
+      <div class="sl-tip-host" data-draw="tip"></div>
+    </div>
+    <div class="sl-card" id="gsax-run">
+      <h3>Running GSAx</h3>
+      <p class="sl-note">Each goalie's season total after each game she faced a shot. Above zero she has stopped more than an average goalie would on the same shots.</p>
+      <div class="sl-legend" data-draw="gsaxLegend" data-source="goalieRun"></div>
+      <div class="sl-chart" id="gsax-chart" data-draw="gsaxChart" data-source="goalieRun" role="img" aria-label="Each goalie's goals saved above expected, running total by game"></div>
+    </div>
+  </section>
+
+  <!-- ============================== Shot map ============================== -->
+  <section class="sl-panel" id="shots" role="tabpanel" aria-labelledby="tab-shots" hidden>
+    <h2 class="sl-print-title">Shot map</h2>
+    <div class="sl-card">
+      <div class="sl-controls">
+        <label class="sl-control">Shots
+          <select id="shot-side" class="dash-select" aria-label="Shots by or against the team">
+            <option value="for">By the team</option><option value="against">Against the team</option>
+          </select>
+        </label>
+        <label class="sl-control">Strength
+          <select id="shot-strength" class="dash-select" aria-label="Strength">
+            <option value="all">All</option><option value="5v5">5-on-5</option><option value="PP">Power play</option><option value="PK">Shorthanded</option><option value="OTH">4-on-4, 3-on-3</option><option value="EN">Empty net (either)</option>
+          </select>
+        </label>
+        <label class="sl-control">Game
+          <select id="shot-game" class="dash-select" data-draw="shotGamePick" data-source="teamGameLog" aria-label="Game"></select>
+        </label>
+      </div>
+      <p class="sl-lede-small"><b data-draw="sum" data-source="shotSummary" data-field="shots" data-row="0">—</b> shots on goal, <b data-draw="sum" data-source="shotSummary" data-field="goals" data-row="0">—</b> goals, <b data-draw="sum" data-source="shotSummary" data-field="xg" data-row="0">—</b> expected goals.<span id="offmap-note" hidden> <b data-draw="sum" data-source="shotSummary" data-field="offMap" data-row="0">—</b> taken from beyond center ice aren't drawn.</span></p>
+      <div class="sl-legend"><span class="sl-key sl-key-lo"></span>Low xG <span class="sl-key sl-key-hi"></span>High xG (bigger, warmer) <span class="sl-key sl-key-goal"></span>Goal</div>
+      <div class="sl-chart sl-rink" id="shot-chart" data-draw="shotMap" data-source="shotMap" role="img" aria-label="Half-rink map of shots on goal, sized and colored by expected goals, attacking the goal on the right"></div>
+      <p class="sl-note">Every shot is turned to attack the goal on the right. Blocked shots are left off: the feed's location for a block may be where it was blocked, not where it was taken. Empty-net shots have no xG and show as small rings.</p>
+    </div>
+  </section>
+
+  <!-- ============================== Definitions ============================== -->
+  <details class="sl-defs" id="definitions">
+    <summary>Definitions, sources and what the data can't tell you</summary>
+    <div class="sl-defs-body">
+      <h3>Where the numbers come from</h3>
+      <p>Everything is built from the PWHL's own game feed (HockeyTech, which powers thepwhl.com): the schedule, standings, rosters, league stats, and for every finished game the play-by-play, the shift chart and the box score. A script (<code>build_pwhl.py</code> in lelandpereira/hello.rb, sea-lions-dashboard/) caches each finished game, rebuilds the current season every morning, and reconciles its sums with the league's official numbers before it publishes: goals per game against the final score, each skater's goals and assists against the league's season stats, shift time against official time on ice, and shots per period against the box score. Each source's Code and Reconciliation notes are in Sources. Past seasons (2023-24 to 2025-26) are kept in separate files and never change.</p>
+      <p>Credit: the PWHL and HockeyTech for the data; <a href="https://github.com/sportsdataverse/fastRhockey" rel="noopener">fastRhockey</a> and the SportsDataverse project, whose PWHL code showed the feed's shape and whose public xG values this dashboard's model was checked against.</p>
+      <h3>Strength</h3>
+      <p>Who was on the ice comes from the shift charts. How many skaters each side had comes from the penalty record, second by second, following the PWHL rulebook: minors end on a power-play goal, and also on a goal by the shorthanded team (the PWHL's "jailbreak" rule); majors run their full time; at most two players per side serve at once; coincidental single minors play 4-on-4; overtime is 3-on-3 and a penalty there adds a skater to the other side. An empty net comes from the box score's goalie log. Checked against the league's own power-play, shorthanded and empty-net flags on every goal of the three past seasons, this agrees on 98.5% to 99.1% of goals. "Other" strengths are 4-on-4 and 3-on-3.</p>
+      <h3>Expected goals (xG)</h3>
+      <p>The chance a shot on goal becomes a goal, from a logistic regression fitted on 15,405 shots on goal from 2023-24 to 2025-26: distance and angle (smooth curves), shot type, strength, and whether it was a rebound (a shot by the same team within 3 seconds) or off the rush (the previous event, within 4 seconds, outside the attacking zone). Checked one season at a time, it predicts as well as fastRhockey's public PWHL xG (log loss 0.253 for both) and better than distance alone (0.260). Its highest values run a little hot: shots rated over 30% scored 29% of the time. The model, its validation and its limits are in <code>xg/README.md</code> beside the script.</p>
+      <h3>Shares</h3>
+      <p>xG share is expected goals for ÷ (for + against). Shot share counts shots on goal plus blocked shots, a stand-in for Corsi; shots on goal alone stand in for Fenwick. The feed records no missed shots, so both undercount attempts, and blocked shots were only recorded in 47 of 2023-24's 72 games, so 2023-24 shot shares mix the two. Shots at 5-on-5 only; empty-net time is not 5-on-5.</p>
+      <h3>Uncertainty</h3>
+      <p>Every rate shows its sample size. Ranges are 90% Wilson intervals: for a share of expected goals, the share treated as a proportion of the shots on goal behind it, which is an approximation. Small samples are flagged: a team before <span data-draw="konst" data-k="smallTeamGames">—</span> games, a skater under <span data-draw="konst" data-k="smallSkater5v5">—</span> 5-on-5 minutes, a line under <span data-draw="konst" data-k="smallLine5v5">—</span>, a goalie under <span data-draw="konst" data-k="smallGoalieShots">—</span> shots. The Regress toggle blends shares with 50% as if <span data-draw="konst" data-k="regShare">—</span> more league-average shots had been seen, power play and penalty kill with the league rate over <span data-draw="konst" data-k="regPP">—</span> more chances, and save percentage and GSAx with the league over <span data-draw="konst" data-k="regSv">—</span> more shots.</p>
+      <h3>What the feed can't tell you</h3>
+      <p>No missed shots; no passes, so no pre-shot movement or cross-ice passes in xG; no deflection locations (a tip's location is the shot's); no zone entries or exits; no puck or player tracking, so no speed, distance or zone time. 31% of shots have no recorded type. "Rush" is a proxy from the event before the shot.</p>
+      <h3>Colors</h3>
+      <p>The Sea Lions' coastal blue, sunset orange, tidal navy and sea mist are approximations: the team's official values weren't available to this build. Blue marks the team showing; green and red mark better and worse than even, separately from the team colors.</p>
+    </div>
+  </details>
+</div>
+<script src="sl-data.js"></script>
+<script src="sl-draw.js"></script>
+<script src="sl-ui.js"></script>
