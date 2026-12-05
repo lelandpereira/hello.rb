@@ -76,6 +76,26 @@ INPUT_TEMPLATES = {
 # Downloading: polite, retried, checked
 # ----------------------------------------------------------------------------
 
+# Every dataset's columns, in order, so that a file with no rows yet (before a season's first game) still
+# names them for the dashboard.
+COLUMNS = {
+    "games": ["gameId", "season", "date", "start", "homeId", "awayId", "home", "away", "status", "homeGoals", "awayGoals",
+              "decision", "homeShots", "awayShots", "homePPG", "homePPO", "awayPPG", "awayPPO", "hasShifts"],
+    "standings": ["season", "teamId", "team", "name", "gp", "rw", "nrw", "nrl", "l", "points", "gf", "ga", "rank", "remaining", "streak"],
+    "skaters": ["season", "playerId", "name", "team", "teamId", "pos", "gp", "g", "a", "pts", "shots", "ppg", "ppa", "shg", "pim",
+                "plusMinus", "rookie"],
+    "goalies": ["season", "playerId", "name", "team", "teamId", "gp", "minutes", "sa", "ga", "svPct", "gaa", "w", "l", "so"],
+    "shots": ["gameId", "season", "period", "t", "teamId", "oppId", "shooterId", "goalieId", "x", "y", "dist", "angle", "type",
+              "event", "goal", "strength", "bucket", "rebound", "rush", "since", "mirrored", "xg"],
+    "onice": ["playerId", "gameId", "teamId", "strength", "toi", "sogF", "sogA", "blkF", "blkA", "gF", "gA", "xgF", "xgA",
+              "iSog", "iBlk", "iG", "iA1", "iA2", "iXg", "season"],
+    "teamGames": ["teamId", "gameId", "strength", "toi", "sogF", "sogA", "blkF", "blkA", "gF", "gA", "xgF", "xgA", "season"],
+    "lines": ["season", "teamId", "unit", "players", "names", "games", "toi", "sogF", "sogA", "blkF", "blkA", "gF", "gA", "xgF", "xgA"],
+    "roster": ["season", "teamId", "team", "playerId", "name", "pos", "group", "shoots", "jersey"],
+    "history": ["playerId", "name", "pos", "group", "season", "teamId", "team", "gp", "toi", "g", "a", "pts", "iSog", "iBlk", "iXg",
+                "toi5", "sogF5", "sogA5", "blkF5", "blkA5", "gF5", "gA5", "xgF5", "xgA5", "sa", "ga", "xga"],
+}
+
 class FeedError(Exception):
     pass
 
@@ -519,9 +539,8 @@ def penalty_expectation(g, lengths):
         if h and a and sum(h) == sum(a) and not (len(h) == 1 and len(a) == 1 and h[0] == 2):
             continue
         for tm, m in lst:
-            if m == 4:
-                pens.append([t0, 120, tm, "minor"])
-                pens.append([t0, 120, tm, "minor2"])
+            if m == 4:  # a double minor holds one place for four minutes
+                pens.append([t0, 240, tm, "double"])
             elif m >= 5:
                 pens.append([t0, int(m * 60), tm, "major"])
             else:
@@ -543,9 +562,7 @@ def penalty_expectation(g, lengths):
                 active[tm].append([s + ln, kind])
         while pi < len(pens) and pens[pi][0] <= s:
             t0, ln, tm, kind = pens[pi]
-            if kind == "minor2":  # second half of a double minor starts when the first ends
-                waiting[tm].insert(0, (ln, "minor"))
-            elif len(active[tm]) < 2:
+            if len(active[tm]) < 2:
                 active[tm].append([t0 + ln, kind])
             else:
                 waiting[tm].append((ln, kind))
@@ -557,12 +574,19 @@ def penalty_expectation(g, lengths):
                            and e["t"] is not None and gt(e["period"], e["t"]) == goals[gi]), None)
             if scorer is not None and hs != as_:
                 short = home if hs > as_ else away
-                minors = sorted((x for x in active[short] if x[1] == "minor"), key=lambda x: x[0])
+
+                def minor_end(x):  # when the minor now being served would end
+                    return x[0] - 120 if x[1] == "double" and x[0] - s > 120 else x[0]
+                minors = sorted((x for x in active[short] if x[1] in ("minor", "double")), key=minor_end)
                 if minors:
-                    active[short].remove(minors[0])
-                    if waiting[short]:
-                        ln, kind = waiting[short].pop(0)
-                        active[short].append([s + ln, kind])
+                    first = minors[0]
+                    if first[1] == "double" and first[0] - s > 120:
+                        first[0] = s + 120  # goal in the first half: the second minor starts now
+                    else:
+                        active[short].remove(first)
+                        if waiting[short]:
+                            ln, kind = waiting[short].pop(0)
+                            active[short].append([s + ln, kind])
             gi += 1
         p = next(q for q in reversed(order) if offset[q] <= s)
         b = base[p]
@@ -777,6 +801,15 @@ def label_bucket(own, opp, own_en, opp_en):
     return label, "OTH"
 
 
+def league_flag(own, opp, own_en, opp_en):
+    """The league's own flag for a goal scored at this strength: EN only for a goal into an empty net; a
+    goal scored with the scorer's own goalie pulled counts by the skaters other than the extra attacker."""
+    if opp_en:
+        return "EN"
+    own -= 1 if own_en else 0
+    return "PP" if own > opp else "PK" if own < opp else "EVEN"
+
+
 def units_of(players, skaters):
     """A 5-on-5 forward trio and defence pair, when exactly three forwards / two defenders are on."""
     fwd = tuple(sorted(x for x in skaters if players.get(x, {}).get("group") == "F"))
@@ -816,7 +849,7 @@ def goal_states(g, tl):
             if opp_en:
                 bucket = "EN"
         out[ev["i"]] = {"ev": ev, "s": s, "own": own_on, "opp": opp_on, "opp_team": opp, "label": label,
-                        "bucket": bucket, "opp_en": opp_en, "shift_own": shift_own, "plus": plus}
+                        "bucket": bucket, "opp_en": opp_en, "own_en": own_en, "shift_own": shift_own, "plus": plus}
     return out
 
 
@@ -948,9 +981,11 @@ def game_rows(g, tl, model, season):
                 onice(ge[key], ge["team"], gs["bucket"])["iA" + key[1]] += 1
         if gs["plus"]:
             out["goal_onice"].append((len(gs["plus"] & gs["shift_own"]), len(gs["plus"]), len(gs["shift_own"])))
-        st = tl["state"][ge["period"]][gs["s"]]
-        _, tl_bucket = strength_for(st, ge["team"], home)
-        out.setdefault("goal_flags", []).append((gs["bucket"], tl_bucket,
+        hs, as_, hen, aen = tl["state"][ge["period"]][gs["s"]]
+        own, opp, own_en, opp_en = (hs, as_, hen, aen) if ge["team"] == home else (as_, hs, aen, hen)
+        u_own, u_opp = (int(x) for x in gs["label"].split("v"))
+        out.setdefault("goal_flags", []).append((league_flag(u_own, u_opp, gs["own_en"], gs["opp_en"]),
+                                                 league_flag(own, opp, own_en, opp_en),
                                                  "EN" if ge.get("en") else "PP" if ge.get("pp") else "PK" if ge.get("sh") else "EVEN"))
     return out
 
@@ -958,6 +993,155 @@ def game_rows(g, tl, model, season):
 # ----------------------------------------------------------------------------
 # A season
 # ----------------------------------------------------------------------------
+
+# ----------------------------------------------------------------------------
+# Reconciliation checks: each takes what build_season gathered and returns
+# {check, ok, detail} (or None when there is nothing to check)
+# ----------------------------------------------------------------------------
+
+def game_recon(g, home_goals, away_goals, decision):
+    """One finished game's reconciliation material: its goals in the play-by-play against the final score,
+    its shots by period against the box score's, each skater's shift time against the official TOI, and
+    each player's goals and assists credited in the play-by-play."""
+    home, away = g["home"], g["away"]
+    by_team, points = {home: 0, away: 0}, {}
+    for e in g["events"]:
+        if e["kind"] == "goal" and e["team"] in by_team:
+            by_team[e["team"]] += 1
+            for key, idx in (("player", 0), ("a1", 1), ("a2", 1)):
+                if e.get(key) is not None:
+                    points.setdefault(e[key], [0, 0])[idx] += 1
+    exp_h, exp_a = by_team[home], by_team[away]
+    if decision == "SO" and home_goals is not None and away_goals is not None:
+        if home_goals > away_goals:  # the shootout winner is credited one goal in the final score
+            exp_h += 1
+        else:
+            exp_a += 1
+    score = None
+    if (exp_h, exp_a) != (home_goals, away_goals):
+        score = f"game {g['gameId']}: pbp {exp_h}-{exp_a}, final {home_goals}-{away_goals}"
+    periods = []
+    for per, official in sorted(g["period_shots"].items()):
+        for tm in (home, away):
+            mine = sum(1 for e in g["events"] if e["kind"] == "shot" and e["period"] == per and e["team"] == tm)
+            if official.get(tm) is not None and mine != official[tm]:
+                periods.append((g["gameId"], per, tm, mine, official[tm]))
+    toi = []
+    if g["has_shifts"]:
+        for pid, p in g["players"].items():
+            if p["group"] == "G" or p["toi"] is None:
+                continue
+            shift_s = sum(a - b for _, a, b in g["shifts"].get(pid, []))
+            if p["toi"] > 0 or shift_s > 0:
+                toi.append((abs(shift_s - p["toi"]), g["gameId"], pid, shift_s, p["toi"]))
+    return {"score": score, "periods": periods, "toi": toi, "points": points}
+
+
+def check_scores(score_mismatch, n_final):
+    return {"check": "goals per game: play-by-play vs official final score", "ok": not score_mismatch,
+            "detail": f"{n_final - len(score_mismatch)} of {n_final} games match" + (f"; {score_mismatch[:5]}" if score_mismatch else "")}
+
+
+def check_points(official, pbp, goalie_ids=()):
+    """official: {playerId: (goals, assists)} from the league's season stats; pbp: {playerId: [goals, assists]}
+    summed from the play-by-play. A few cells may differ (the league revises credit after the game)."""
+    cells = bad = 0
+    worst = []
+    for pid in sorted(set(official) | set(pbp), key=str):
+        if pid in goalie_ids:
+            continue
+        mine, theirs = pbp.get(pid, [0, 0]), official.get(pid, (0, 0))
+        for k, name in ((0, "G"), (1, "A")):
+            cells += 1
+            if mine[k] != theirs[k]:
+                bad += 1
+                worst.append(f"{pid} {name} pbp {mine[k]} vs official {theirs[k]}")
+    tol = max(2, int(0.01 * cells))
+    return {"check": "skater goals and assists: play-by-play sums vs official season stats", "ok": bad <= tol,
+            "detail": f"{bad} of {cells} player-stat cells differ (tolerance {tol})" + (f"; e.g. {worst[:4]}" if worst else "")}
+
+
+def check_toi(toi_diffs):
+    """toi_diffs: [(abs gap in seconds, gameId, playerId, shift seconds, official seconds)]."""
+    name = "shift TOI vs official TOI (per player per game)"
+    if not toi_diffs:
+        return {"check": name, "ok": True, "detail": "no finished games with shifts yet"}
+    diffs = sorted(toi_diffs, reverse=True)
+    big = [d for d in diffs if d[0] > 60]
+    med = sorted(d[0] for d in diffs)[len(diffs) // 2]
+    return {"check": name, "ok": len(big) <= max(3, int(0.005 * len(diffs))),
+            "detail": f"median gap {med}s, max gap {diffs[0][0]}s (game {diffs[0][1]}, player {diffs[0][2]}); "
+                      f"{len(big)} of {len(diffs)} player-games off by more than 60s"}
+
+
+def check_period_shots(period_mismatch, n_final):
+    n = len(period_mismatch)
+    return {"check": "shots per team per period: play-by-play vs official shots by period",
+            "ok": n <= max(2, int(0.01 * max(1, 2 * 3 * n_final))),
+            "detail": f"{n} team-periods differ" + (f"; e.g. {period_mismatch[:4]}" if period_mismatch else "")}
+
+
+def check_strength(goal_flags, need_share=0.95, min_goals=20):
+    """goal_flags: [(flag from the strength used, flag from the timeline alone, the league's flag)], each
+    EVEN, PP, PK or EN as league_flag gives it."""
+    if not goal_flags:
+        return None
+    ok_tl = sum(1 for _, tlf, truth in goal_flags if tlf == truth)
+    ok_used = sum(1 for used, _, truth in goal_flags if used == truth)
+    share = ok_tl / len(goal_flags)
+    return {"check": "strength state machine vs the league's own PP/SH/empty-net flags on goals",
+            "ok": share >= need_share or len(goal_flags) < min_goals,
+            "detail": f"penalty record + goalie log right on {ok_tl} of {len(goal_flags)} goals ({100 * share:.1f}%, needs "
+                      f"{100 * need_share:.0f}% once there are {min_goals}); with each goal's own on-ice lists {ok_used} of {len(goal_flags)}"}
+
+
+def info_shift_agreement(diag):
+    if not diag["seconds"]:
+        return None
+    return {"check": "skater counts in the shift chart agree with the strength state (information)", "ok": True,
+            "detail": f"{100 * diag['agree'] / diag['seconds']:.1f}% of {diag['seconds']} game-seconds "
+                      "(the gaps are a few seconds long, at on-the-fly changes)"}
+
+
+def info_plus_lists(goal_onice):
+    if not goal_onice:
+        return None
+    hit, tot = sum(a for a, _, _ in goal_onice), sum(b for _, b, _ in goal_onice)
+    return {"check": "on-ice skaters at even-strength goals: shifts vs the feed's plus list (information)", "ok": True,
+            "detail": f"{100 * hit / tot:.1f}% of {tot} plus-list skaters found on ice in the shifts"}
+
+
+def info_no_shifts(no_shifts):
+    if not no_shifts:
+        return None
+    return {"check": "games without shift data (information)", "ok": True, "detail": str(no_shifts)}
+
+
+def check_xg_sum(shots, model, season):
+    """One season's summed xG against its goals, on the shots the model scores (information: a single
+    season's shooting runs a few percent hot or cold; the pooled check in main() is the hard one)."""
+    xs = [s for s in shots if s["xg"] is not None]
+    if not xs:
+        return None
+    sx, sg = sum(s["xg"] for s in xs), sum(s["goal"] for s in xs)
+    trained = model is not None and season in (model.get("training_seasons") or [])
+    return {"check": "sum of xG vs goals on the same shots (information; " + ("a training season" if trained else "not a training season") + ")",
+            "ok": True, "detail": f"xG {sx:.1f}, goals {sg}, ratio {sx / sg if sg else float('nan'):.3f} over {len(xs)} shots"}
+
+
+def check_xg_pooled(shots, model, seasons_built, tolerance=0.02):
+    """Summed xG against goals over all the model's training seasons together. A logistic regression with an
+    intercept matches the two exactly on its own training shots, so a gap means the build computes a feature
+    differently from xg/train_xg.py. Checked only when the run builds every training season."""
+    training = (model or {}).get("training_seasons") or []
+    if not training or not set(training) <= set(seasons_built):
+        return None
+    tr = [s for s in shots if s["xg"] is not None and s["season"] in training]
+    sx, sg = sum(s["xg"] for s in tr), sum(s["goal"] for s in tr)
+    ok = sg > 0 and abs(sx / sg - 1) <= tolerance
+    return {"season": "training seasons", "check": "league-wide sum of xG vs goals over the model's training seasons",
+            "ok": ok, "detail": f"xG {sx:.1f} vs goals {sg} over {len(tr)} shots (ratio {sx / sg if sg else float('nan'):.3f}, tolerance {100 * tolerance:.0f}%)"}
+
 
 def build_season(client, cache_dir, seasons, season, model, team_code, recon, with_roster):
     sid = seasons[season]["id"]
@@ -979,6 +1163,7 @@ def build_season(client, cache_dir, seasons, season, model, team_code, recon, wi
     goal_flags = []
     players_seen = {}
     no_shifts = []
+    all_goalies = set()
     for sg in sorted(sched, key=lambda x: (x.get("date_played") or "", int(x["id"]))):
         status = "final" if sg.get("final") == "1" else ("live" if sg.get("started") == "1" else "scheduled")
         home, away = int(sg["home_team"]), int(sg["visiting_team"])
@@ -997,6 +1182,7 @@ def build_season(client, cache_dir, seasons, season, model, team_code, recon, wi
             if not g["events"]:
                 raise FeedError(f"game {sg['id']} is final but its play-by-play is empty")
             tl = build_timeline(g)
+            all_goalies |= g["goalies"][home] | g["goalies"][away]
             for k in diag:
                 diag[k] += tl["diag"][k]
             rows = game_rows(g, tl, model, season)
@@ -1025,37 +1211,18 @@ def build_season(client, cache_dir, seasons, season, model, team_code, recon, wi
                 for side, what, xg in ln["ev"]:
                     agg[what + side] += 1
                     agg["xg" + side] += xg
-            for pid, p in g["players"].items():
-                if p["group"] != "G" or pid in g["shifts"]:
-                    players_seen.setdefault(pid, {"name": p["name"], "pos": p["pos"], "group": p["group"], "teams": set()})["teams"].add(p["team"])
+            for pid, p in g["players"].items():  # goalies too, who may have no shifts, for the history file's names
+                players_seen.setdefault(pid, {"name": p["name"], "pos": p["pos"], "group": p["group"], "teams": set()})["teams"].add(p["team"])
             # --- reconciliation material ---
-            goals_by_team = {home: 0, away: 0}
-            for e in g["events"]:
-                if e["kind"] == "goal" and e["team"] in goals_by_team:
-                    goals_by_team[e["team"]] += 1
-                    for key, idx in (("player", 0), ("a1", 1), ("a2", 1)):
-                        if e.get(key) is not None:
-                            pbp_goals.setdefault(e[key], [0, 0])[idx] += 1
-            exp_h, exp_a = goals_by_team[home], goals_by_team[away]
-            if row["decision"] == "SO":  # the shootout winner is credited one goal in the final score
-                if row["homeGoals"] > row["awayGoals"]:
-                    exp_h += 1
-                else:
-                    exp_a += 1
-            if (exp_h, exp_a) != (row["homeGoals"], row["awayGoals"]):
-                score_mismatch.append(f"game {row['gameId']}: pbp {exp_h}-{exp_a}, final {row['homeGoals']}-{row['awayGoals']}")
-            for per, official in g["period_shots"].items():
-                for tm in (home, away):
-                    mine = sum(1 for e in g["events"] if e["kind"] == "shot" and e["period"] == per and e["team"] == tm)
-                    if official.get(tm) is not None and mine != official[tm]:
-                        period_mismatch.append((row["gameId"], per, tm, mine, official[tm]))
-            if g["has_shifts"]:
-                for pid, p in g["players"].items():
-                    if p["group"] == "G" or p["toi"] is None:
-                        continue
-                    shift_s = sum(a - b for _, a, b in g["shifts"].get(pid, []))
-                    if p["toi"] > 0 or shift_s > 0:
-                        toi_diffs.append((abs(shift_s - p["toi"]), row["gameId"], pid, shift_s, p["toi"]))
+            m = game_recon(g, row["homeGoals"], row["awayGoals"], row["decision"])
+            if m["score"]:
+                score_mismatch.append(m["score"])
+            period_mismatch.extend(m["periods"])
+            toi_diffs.extend(m["toi"])
+            for pid, (gg, aa) in m["points"].items():
+                tot = pbp_goals.setdefault(pid, [0, 0])
+                tot[0] += gg
+                tot[1] += aa
             goal_onice.extend(rows["goal_onice"])
             goal_flags.extend(rows.get("goal_flags", []))
         games.append(row)
@@ -1107,67 +1274,22 @@ def build_season(client, cache_dir, seasons, season, model, team_code, recon, wi
         need(any(r["team"] == team_code for r in roster), f"no roster rows for {team_code}")
 
     # --- reconciliation for this season ---
-    checks = recon["checks"]
-    n_final = len(final)
-    checks.append({"season": label, "check": "goals per game: play-by-play vs official final score",
-                   "ok": not score_mismatch, "detail": f"{n_final - len(score_mismatch)} of {n_final} games match"
-                   + (f"; {score_mismatch[:5]}" if score_mismatch else "")})
     off = {r["playerId"]: (r["g"] or 0, r["a"] or 0) for r in skaters if r["playerId"] is not None}
-    cells = bad = 0
-    worst = []
-    for pid in set(off) | set(pbp_goals):
-        if players_seen.get(pid, {}).get("group") == "G":
-            continue
-        mine = pbp_goals.get(pid, [0, 0])
-        theirs = off.get(pid, (0, 0))
-        for k, name in ((0, "G"), (1, "A")):
-            cells += 1
-            if mine[k] != theirs[k]:
-                bad += 1
-                worst.append(f"{pid} {name} pbp {mine[k]} vs official {theirs[k]}")
-    tol = max(2, int(0.01 * cells))
-    checks.append({"season": label, "check": "skater goals and assists: play-by-play sums vs official season stats",
-                   "ok": bad <= tol, "detail": f"{bad} of {cells} player-stat cells differ (tolerance {tol})" + (f"; e.g. {worst[:4]}" if worst else "")})
-    if toi_diffs:
-        toi_diffs.sort(reverse=True)
-        big = [d for d in toi_diffs if d[0] > 60]
-        med = sorted(d[0] for d in toi_diffs)[len(toi_diffs) // 2]
-        checks.append({"season": label, "check": "shift TOI vs official TOI (per player per game)",
-                       "ok": len(big) <= max(3, int(0.005 * len(toi_diffs))),
-                       "detail": f"median gap {med}s, max gap {toi_diffs[0][0]}s (game {toi_diffs[0][1]}, player {toi_diffs[0][2]}); "
-                                 f"{len(big)} of {len(toi_diffs)} player-games off by more than 60s"})
-    else:
-        checks.append({"season": label, "check": "shift TOI vs official TOI (per player per game)", "ok": True, "detail": "no finished games yet"})
-    n_period_cells = sum(1 for _ in period_mismatch)
-    checks.append({"season": label, "check": "shots per team per period: play-by-play vs official shots by period",
-                   "ok": n_period_cells <= max(2, int(0.01 * max(1, 2 * 3 * n_final))),
-                   "detail": f"{n_period_cells} team-periods differ" + (f"; e.g. {period_mismatch[:4]}" if period_mismatch else "")})
-    if goal_flags:
-        def coarse(b):
-            return "EVEN" if b in ("5v5", "OTH") else b
-        ok_tl = sum(1 for _, tlb, truth in goal_flags if coarse(tlb) == truth)
-        ok_used = sum(1 for used, _, truth in goal_flags if coarse(used) == truth)
-        share = ok_tl / len(goal_flags)
-        checks.append({"season": label, "check": "strength state machine vs the league's own PP/SH/empty-net flags on goals",
-                       "ok": share >= 0.95 or len(goal_flags) < 20,
-                       "detail": f"penalty record + goalie log right on {ok_tl} of {len(goal_flags)} goals ({100 * share:.1f}%, needs 95%); "
-                                 f"with each goal's own on-ice lists {ok_used} of {len(goal_flags)}"})
-    if diag["seconds"]:
-        checks.append({"season": label, "check": "skater counts in the shift chart agree with the strength state (information)", "ok": True,
-                       "detail": f"{100 * diag['agree'] / diag['seconds']:.1f}% of {diag['seconds']} game-seconds "
-                                 "(the gaps are a few seconds long, at on-the-fly changes)"})
-    if goal_onice:
-        hit = sum(a for a, _, _ in goal_onice)
-        tot = sum(b for _, b, _ in goal_onice)
-        checks.append({"season": label, "check": "on-ice skaters at even-strength goals: shifts vs the feed's plus list (information)",
-                       "ok": True, "detail": f"{100 * hit / tot:.1f}% of {tot} plus-list skaters found on ice in the shifts"})
-    if no_shifts:
-        checks.append({"season": label, "check": "games without shift data (information)", "ok": True, "detail": str(no_shifts)})
-    xg_shots = [s for s in shots if s["xg"] is not None]
-    if xg_shots:
-        sx, sg = sum(s["xg"] for s in xg_shots), sum(s["goal"] for s in xg_shots)
-        checks.append({"season": label, "check": "sum of xG vs goals on the same shots (information)", "ok": True,
-                       "detail": f"xG {sx:.1f}, goals {sg}, ratio {sx / sg if sg else float('nan'):.3f} over {len(xg_shots)} shots"})
+    goalie_ids = all_goalies | {pid for pid, p in players_seen.items() if p.get("group") == "G"}
+    checks = recon["checks"]
+    for c in (check_scores(score_mismatch, len(final)),
+              check_points(off, pbp_goals, goalie_ids),
+              check_toi(toi_diffs),
+              check_period_shots(period_mismatch, len(final)),
+              check_strength(goal_flags),
+              info_shift_agreement(diag),
+              info_plus_lists(goal_onice),
+              info_no_shifts(no_shifts),
+              check_xg_sum(shots, model, season)):
+        if c is not None:
+            c["season"] = label
+            checks.append(c)
+    n_final = len(final)
     if n_final and not shots:
         raise FeedError(f"{label}: {n_final} final games but no shots parsed")
     print(f"{label}: games cached {stats['cached']}, fetched {stats['fetched']}, revised {stats['revised']}; "
@@ -1181,9 +1303,25 @@ def build_season(client, cache_dir, seasons, season, model, team_code, recon, wi
     return out, through, players_seen, teams
 
 
-def history_rows(onice, players, teams_by_season):
+def history_rows(onice, players, teams_by_season, shots=()):
     """One row per player per season per team: games, all-situation ice time and scoring from the
-    play-by-play, and 5-on-5 on-ice counts. Built from past seasons for the 'Before San Jose' panel."""
+    play-by-play, and 5-on-5 on-ice counts; for goalies, the shots on goal, goals and xG they faced (shots
+    with a location, not into an empty net). Built from past seasons for the 'Before San Jose' panel."""
+    rows = []
+    gagg = {}
+    for s in shots:
+        if s["event"] == "block" or s["goalieId"] is None or s["xg"] is None:
+            continue
+        a = gagg.setdefault((s["goalieId"], s["season"], s["oppId"]), {"games": set(), "sa": 0, "ga": 0, "xga": 0.0})
+        a["games"].add(s["gameId"])
+        a["sa"] += 1
+        a["ga"] += s["goal"]
+        a["xga"] += s["xg"]
+    for (pid, season, tm), a in sorted(gagg.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        p = players.get(pid, {})
+        rows.append({"playerId": pid, "name": p.get("name"), "pos": "G", "group": "G", "season": season, "teamId": tm,
+                     "team": teams_by_season.get(season, {}).get(tm, {}).get("code"), "gp": len(a["games"]),
+                     "sa": a["sa"], "ga": a["ga"], "xga": round(a["xga"], 4)})
     agg = {}
     for r in onice:
         key = (r["playerId"], r["season"], r["teamId"])
@@ -1197,9 +1335,10 @@ def history_rows(onice, players, teams_by_season):
             a["toi5"] += r["toi"]
             for k in ("sogF", "sogA", "blkF", "blkA", "gF", "gA", "xgF", "xgA"):
                 a[k + "5"] += r[k]
-    rows = []
     for (pid, season, tm), a in sorted(agg.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         p = players.get(pid, {})
+        if p.get("group") == "G":
+            continue
         rows.append({"playerId": pid, "name": p.get("name"), "pos": p.get("pos"), "group": p.get("group"), "season": season,
                      "teamId": tm, "team": teams_by_season.get(season, {}).get(tm, {}).get("code"), "gp": len(a["games"]),
                      "toi": a["toi"], "g": a["iG"], "a": a["iA1"] + a["iA2"], "pts": a["iG"] + a["iA1"] + a["iA2"],
@@ -1265,13 +1404,10 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     if suffix:
-        combined["history"] = history_rows(combined.get("onice", []), players, teams_by_season)
-    if model is not None and suffix:
-        tr = [s for s in combined.get("shots", []) if s["xg"] is not None and s["season"] in model.get("training_seasons", [])]
-        if tr:
-            sx, sg = sum(s["xg"] for s in tr), sum(s["goal"] for s in tr)
-            recon["checks"].append({"season": "training seasons", "check": "league-wide sum of xG vs goals over the model's training seasons",
-                                    "ok": abs(sx / sg - 1) <= 0.03, "detail": f"xG {sx:.1f} vs goals {sg} (ratio {sx / sg:.3f}, tolerance 3%)"})
+        combined["history"] = history_rows(combined.get("onice", []), players, teams_by_season, combined.get("shots", []))
+    pooled = check_xg_pooled(combined.get("shots", []), model, wanted)
+    if pooled is not None:
+        recon["checks"].append(pooled)
     failed = [c for c in recon["checks"] if not c["ok"]]
     print("Reconciliation:")
     for c in recon["checks"]:
@@ -1293,7 +1429,7 @@ def main():
     }
     seasons_text = ", ".join(f"{season_label(s)} (HockeyTech season_id {seasons[s]['id']})" for s in wanted)
     for name, rows in combined.items():
-        columns = []
+        columns = list(COLUMNS.get(name, []))
         for row in rows:
             for c in row:
                 if c not in columns:
