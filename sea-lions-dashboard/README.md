@@ -9,7 +9,7 @@ The data behind the **Sea Lions Dashboard** (https://claude.ai/artifact/3gv6mCN1
 | `tests/` | Unit tests for the strength state machine and the reconciliation checks, plus two real games as fixtures. |
 | `page/` | `index.html`, `sl.css`, `sl-data.js` (loaders and calculations), `sl-draw.js` (everything the data decides), `sl-ui.js` (tabs, controls, the owner's refresh button). |
 | `RECON.md` | The one-page recon of the feed done before building. |
-| `REFRESH_TASK.md` | The "Sea Lions dashboard refresh" scheduled task: runs every day at 6:59 AM Eastern, and on demand from the owner's Refresh data button. It keeps the game cache on the `sea-lions-cache` branch. |
+| `REFRESH_TASK.md` | The "Sea Lions dashboard refresh" scheduled task: runs every day at 6:59 AM Eastern, and on demand from the owner's Refresh data button. It is set to keep the game cache on the `sea-lions-cache` branch, which needs this repository attached to the task first (see that file). |
 
 ## Running it
 
@@ -25,7 +25,7 @@ In a cloud session, add `SSL_CERT_FILE=/root/.ccr/ca-bundle.crt` before `python3
 - **Exit status.** 0: files written. 1: a download or parse failed. 2: a reconciliation check failed, and nothing is written unless `--no-recon-fail` is given.
 - **Seasons.** A season is named by its start year. The script maps each to HockeyTech's `season_id`: 2023 → 1, 2024 → 5, 2025 → 8, 2026 → 11. Only regular seasons are built.
 - **Politeness.** One request at a time, at least `--pause` seconds apart (default 1.0). Retries back off on errors and 429/5xx. The User-Agent names the project.
-- **Cache.** Each finished game's three answers (play-by-play, shift chart, box score) are cached gzipped in `--cache DIR` (default `~/.cache/pwhl-sea-lions/season<id>/<game>.json.gz`, about 18 KB a game). A cached game is fetched again only if the schedule's `last_modified` stamp for it moves, which means the league revised it. A run with a warm cache makes about 18 requests: seasons, teams, schedule, standings, skater and goalie stats, and 12 rosters. A cold run adds 3 per finished game. The refresh task keeps this cache between runs on the `sea-lions-cache` branch of this repository, which holds only `pwhl-cache/season<id>/<game>.json.gz`.
+- **Cache.** Each finished game's three answers (play-by-play, shift chart, box score) are cached gzipped in `--cache DIR` (default `~/.cache/pwhl-sea-lions/season<id>/<game>.json.gz`, about 18 KB a game). A cached game is fetched again only if the schedule's `last_modified` stamp for it moves, which means the league revised it. A run with a warm cache makes about 18 requests: seasons, teams, schedule, standings, skater and goalie stats, and 12 rosters. A cold run adds 3 per finished game. The refresh task is set to keep this cache between runs on the `sea-lions-cache` branch of this repository (only `pwhl-cache/season<id>/<game>.json.gz`), once the repository is attached to the task; until then each run starts cold.
 
 ## Datasets
 
