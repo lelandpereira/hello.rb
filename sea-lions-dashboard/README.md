@@ -4,12 +4,12 @@ The data behind the **Sea Lions Dashboard** (https://claude.ai/artifact/3gv6mCN1
 
 | Path | What it is |
 |---|---|
-| `build_pwhl.py` | The daily build. Standard-library Python only. It downloads from the PWHL's HockeyTech feed and writes one compact JSON file per dataset. |
+| `build_pwhl.py` | The refresh build. Standard-library Python only. It downloads from the PWHL's HockeyTech feed and writes one compact JSON file per dataset. |
 | `xg/` | The expected-goals model: `train_xg.py` (offline, uses numpy/scikit-learn), the frozen `model.json` that `build_pwhl.py` applies, and a README with the validation. |
 | `tests/` | Unit tests for the strength state machine and the reconciliation checks, plus two real games as fixtures. |
 | `page/` | `index.html`, `sl.css`, `sl-data.js` (loaders and calculations), `sl-draw.js` (everything the data decides), `sl-ui.js` (tabs, controls, the owner's refresh button). |
 | `RECON.md` | The one-page recon of the feed done before building. |
-| `REFRESH_TASK.md` | The drafted daily-refresh scheduled task. It is **not created yet**: it waits for the owner's approval. |
+| `REFRESH_TASK.md` | The "Sea Lions dashboard refresh" scheduled task: created, on demand (the owner's Refresh data button starts it). A daily schedule and a kept game cache are proposed there, not set up. |
 
 ## Running it
 
@@ -43,7 +43,7 @@ Each file is `{"columns": [...], "rows": [[...]], "meta": [...]}`. `meta` carrie
 | `roster` | player on a team's current roster | roster feed |
 | `history` (archive build only) | player × past season × team: skater counts, or for goalies the shots, goals and xG faced | the archive seasons' rows |
 
-The dashboard keeps the current season in the unsuffixed files and past seasons in `*Archive` files, plus `history`. The daily refresh never touches the archive files or `history`.
+The dashboard keeps the current season in the unsuffixed files and past seasons in `*Archive` files, plus `history`. The refresh never touches the archive files or `history`.
 
 ## Strength, and what the build checks
 

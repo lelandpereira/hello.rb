@@ -129,9 +129,9 @@ window.addEventListener('afterprint', () => {
   printState = null;
 });
 
-// ----- Refresh data: starts the owner's "Sea Lions dashboard daily refresh" scheduled task -----
-// The trigger id is filled in once the owner approves the task; until then the button stays hidden.
-const REFRESH = { server: 'Claude Code Remote', tool: 'fire_trigger', input: { trigger_id: '' } };
+// ----- Refresh data: starts the owner's "Sea Lions dashboard refresh" scheduled task -----
+// The button shows only to the dashboard's owner.
+const REFRESH = { server: 'Claude Code Remote', tool: 'fire_trigger', input: { trigger_id: 'trig_01DccLRdE5ocypTBNeJxTT2a' } };
 const REFRESH_LOCK_MS = 5 * 60 * 1000; // one press per 5 minutes, so a run isn't started twice
 const refreshMsg = (which, detail) => {
   document.querySelectorAll('[data-refresh-msg]').forEach((m) => { m.hidden = m.dataset.refreshMsg !== which; });
