@@ -346,6 +346,8 @@ def main():
 
     # Compact JSON: column names once, then one list of values per row.
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
+    # When these files were made, in UTC; the dashboard shows it as "Updated".
+    built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     os.makedirs(out_dir, exist_ok=True)
     for name, rows in combined.items():
         columns = []
@@ -358,6 +360,7 @@ def main():
             {"label": "Input", "value": INPUTS[name]},
             {"label": "Seasons", "value": ", ".join(seasons)},
             {"label": "Games through", "value": "; ".join(throughs)},
+            {"label": "Built", "value": built},
         ]
         payload = {"columns": columns, "rows": [[row.get(c) for c in columns] for row in rows], "meta": meta}
         with open(os.path.join(out_dir, f"{name}{suffix}.json"), "w", encoding="utf-8") as f:
