@@ -13,6 +13,9 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 - **A copy of the page code**: `page/`, the six files as the artifact serves them, so the page has a
   history to compare against and restore from. Refresh it whenever the page changes, and name the
   artifact's version of each file in the commit message.
+- **Test tools**: `tools/`, which render a copy of the page locally against the data files, so a
+  change can be checked before it is published: every printed figure before and after, what each
+  tab downloads, and the tooltips. `tools/README.md` says how to run them.
 - **The data files**: 34, uploaded to the artifact. Each one carries, in its own notes, the script
   that built it, its inputs, its seasons and when it was built.
   - Rebuilt every morning by the daily refresh (16): `skaters`, `goalies`, `games`, `league`, `lines`,

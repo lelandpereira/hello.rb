@@ -1,0 +1,8 @@
+{
+  "name": "sharks-dashboard-tools",
+  "private": true,
+  "description": "Render a copy of the Sharks dashboard locally and compare what it shows before and after a change.",
+  "dependencies": {
+    "d3": "^7.9.2"
+  }
+}
