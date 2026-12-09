@@ -1,12 +1,11 @@
 # Sharks Player Dashboard data
 
-`build_data.py` pulls the San Jose Sharks' season data from [MoneyPuck](https://moneypuck.com/data.htm)
-and writes the JSON files the dashboard reads: skaters, goalies, the team game log, all 32 teams at
-5-on-5 (for league ranks), lines and pairings, every NHL skater at 5-on-5 (for league percentiles),
-and each Sharks skater's game log (for last-10-game splits and the player page). It also pulls the
-NHL's official team summary (record, power play, penalty kill, faceoffs) from `api.nhle.com`, and
-from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and each Sharks skater's
-tracking numbers (speed, distance, shot speed, even-strength zone time and zone starts).
+Three scripts write the JSON files the dashboard reads. Files are compact JSON (column names once, then
+a list of values per row), which the dashboard turns back into rows. The scripts filter and count;
+every percentage, rate, index, percentile and shrunk estimate is worked out on the dashboard itself,
+so each number there traces back to the source's own counts. Data: MoneyPuck.com.
+
+## build_data.py: the season files
 
 ```bash
 python3 sharks-dashboard/build_data.py OUT_DIR
@@ -15,7 +14,51 @@ python3 sharks-dashboard/build_data.py OUT_DIR 2021 2022 2023 2024 2025 --suffix
 
 The first builds the season under way (MoneyPuck labels seasons by their start year, so 2026 is
 2026-27); the daily refresh runs this. The second builds the past seasons the dashboard's season
-selector offers, into files ending in `Archive`. Files are compact JSON (column names once, then a
-list of values per row), which the dashboard turns back into rows. The script only filters to the Sharks and keeps
-the columns the dashboard uses; every percentage and rate is worked out on the dashboard itself, so
-each number there traces back to MoneyPuck's own counts.
+selector offers, into files ending in `Archive`, once.
+
+From [MoneyPuck](https://moneypuck.com/data.htm): skaters, goalies, the team game log, all 32 teams
+at 5-on-5 (for league ranks), lines and pairings, every NHL skater at 5-on-5 (for league
+percentiles) and each Sharks skater's and goalie's game log. From MoneyPuck's shot file (past
+seasons from the peter-tanner.com mirror): the Sharks' shots with who was on the ice (`shots`), a
+league-wide grid of every unblocked attempt per 60 of team time, the maps' NHL baseline (`shotGrid`), every team's shots by zone and by class (`shotTeams`), each
+game's 5-on-5 attempts and expected goals by class (`shotGames`) and each Sharks skater's own
+shots by class (`shotSkaters`). Who was on the ice comes from the NHL's shift charts on
+`api.nhle.com`; the NHL publishes none for some games, and those games are left out of the on-ice
+files. Each shot's class (rebound, rush, off a faceoff, other in-zone) is set in `shot_class`.
+
+Also from the NHL: the official team summary (record, power play, penalty kill, faceoffs) from
+`api.nhle.com`, and from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and
+each Sharks skater's tracking numbers.
+
+The current-season build also writes `devNow`: this season's counts for every NHL skater, with a
+birth date from MoneyPuck's player list (the NHL's player record for anyone it lacks), for the
+Development tab.
+
+## fit_k.py: shrinkage constants (by hand)
+
+```bash
+python3 sharks-dashboard/fit_k.py kValues.json seasonPlayersSummary_skaters_2023.zip \
+  seasonPlayersSummary_skaters_2024.zip seasonPlayersSummary_skaters_2025.zip
+```
+
+Fits, for each stat the dashboard shrinks and for forwards and defencemen, the noise constant k and
+the per-minute noise variance from split-half reliability (odd against even games) in MoneyPuck's
+league game-by-game files (mirrored at peter-tanner.com). The dashboard pulls a skater's rate
+toward the position average by (n x observed + k x average) / (n + k), with a 90% range of
+±1.645 x sqrt(sigma2 / (n + k)). The method is in the script's docstring; `kValues` is fixed.
+
+## build_dev.py: Development tab history (once)
+
+```bash
+python3 sharks-dashboard/build_dev.py OUT_DIR
+```
+
+Writes two fixed files: `devHistory`, every NHL skater-season from 2008-09 to 2025-26 with age on
+February 1 of the season and the season's counts, from MoneyPuck's season summaries; and
+`devPlayers`, one row per skater with birth date, draft (NHL), whether the whole career is in the
+data, and for those 27 or older by 2025-26, what they became at ages 23 to 27. The rules, the league
+averages and sanity checks (the top seasons at 19, for one) go in each file's meta along with the
+script. Past seasons don't change, so the daily refresh never runs it.
+
+Run each with `SSL_CERT_FILE` pointing at the proxy's CA bundle where a proxy intercepts TLS, and
+with `python3 -I`; `build_dev.py` loads `build_data.py` from its own folder.
