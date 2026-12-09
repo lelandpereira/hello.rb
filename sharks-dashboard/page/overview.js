@@ -406,6 +406,88 @@
     },
   });
 
+  // The standings and schedule files are compact like the others: column names once, then one list of values per row.
+  for (const id of ['standingsNow', 'schedule']) {
+    dash.loader(id, {
+      description: 'Turns the compact file (its column names, then one list of values per row) back into rows. No value changes.',
+      fn: ({ answer }) => ({
+        columns: answer.columns,
+        data: answer.rows.map((r) => Object.fromEntries(answer.columns.map((c, i) => [c, r[i]]))),
+        meta: answer.meta,
+        truncated: false,
+      }),
+    });
+  }
+
+  // ----- Playoff line and next game (this season only; today's NHL standings and the Sharks' schedule) -----
+  const tzText = (iso, tz, opts) => {
+    try {
+      return new Intl.DateTimeFormat('en-US', { timeZone: tz, ...opts }).format(new Date(iso));
+    } catch (e) {
+      return null;
+    }
+  };
+  // "6:30 PM" and "PT" in a time zone; with no usable zone name, the venue's UTC offset and "local".
+  const clock = (iso, tz, offset) => {
+    const time = tzText(iso, tz, { hour: 'numeric', minute: '2-digit' });
+    if (time) {
+      const zone = tzText(iso, tz, { timeZoneName: 'shortGeneric' }) || tzText(iso, tz, { timeZoneName: 'short' }) || '';
+      return { time, zone: zone.split(' ').pop() };
+    }
+    const m = /^([+-])(\d\d):(\d\d)$/.exec(offset || '');
+    if (!m) return { time: d3.utcFormat('%-I:%M %p')(new Date(iso)), zone: 'UTC' };
+    const mins = (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+    return { time: d3.utcFormat('%-I:%M %p')(new Date(new Date(iso).getTime() + mins * 60000)), zone: 'local' };
+  };
+  const SHARKS_TZ = 'America/Los_Angeles';
+  dash.calc('ovNext', {
+    title: 'Overview: playoff line and next game',
+    description: "Two rows, this season only. line: the Sharks' points against the playoff line in their conference from today's NHL standings: when out, against the team in the last playoff spot (the second wild card); when in, against the first team out. marginAbs and marginSide say by how many points and which side; the NHL's own order (tie-breakers applied) decides the spots. Also the third-placed team in the Sharks' division, the other way in. next: the Sharks' next regular-season game that hasn't finished (puck drop less than 4 hours ago or later), from the NHL schedule: date, home or away, opponent, and puck drop in the venue's local time (time, zone), with the time in San Jose (sjTime) when the venue is elsewhere.",
+    inputs: ['standingsNow', 'schedule', 'games'],
+    fn: (standings, schedule, gamesNow) => {
+      const out = [];
+      const season = gamesNow[0] ? String(gamesNow[0].season) : '';
+      const seasonId = season ? `${season}${Number(season) + 1}` : '';
+      const table = standings.filter((t) => String(t.seasonId) === seasonId);
+      const me = table.find((t) => t.team === TEAM);
+      if (me) {
+        const conf = table.filter((t) => t.conference === me.conference);
+        const isIn = (t) => t.wildcardSequence === 1 || t.wildcardSequence === 2 || (t.wildcardSequence === 0 && t.divisionSequence <= 3);
+        const inNow = isIn(me);
+        const line = conf.find((t) => t.wildcardSequence === (inNow ? 3 : 2));
+        const third = table.find((t) => t.division === me.division && t.divisionSequence === 3);
+        if (line) {
+          const margin = me.points - line.points;
+          out.push({
+            rowId: 'line', date: me.date, conference: me.conference, division: me.division, isIn: inNow,
+            points: me.points, gamesPlayed: me.gamesPlayed, wildcardSequence: me.wildcardSequence, divisionSequence: me.divisionSequence,
+            lineTeam: line.team, lineTeamName: line.teamName, linePoints: line.points, lineGamesPlayed: line.gamesPlayed,
+            lineSpot: inNow ? 'first team out' : 'last playoff spot (second wild card)',
+            margin, marginAbs: Math.abs(margin), marginSide: margin > 0 ? 'above' : margin < 0 ? 'below' : 'level with',
+            lineGamesInHand: me.gamesPlayed - line.gamesPlayed,
+            thirdTeam: third && third.team !== TEAM ? third.team : '', thirdPoints: third && third.team !== TEAM ? third.points : null,
+            thirdGamesPlayed: third && third.team !== TEAM ? third.gamesPlayed : null,
+          });
+        }
+      }
+      const now = Date.now();
+      const next = schedule.filter((g) => g.gameState !== 'OFF' && g.gameState !== 'FINAL' && g.startTimeUTC && Date.parse(g.startTimeUTC) + 4 * 3600e3 > now)
+        .sort((a, b) => a.startTimeUTC.localeCompare(b.startTimeUTC))[0];
+      if (next) {
+        const local = clock(next.startTimeUTC, next.venueTimezone, next.venueUTCOffset);
+        const sj = clock(next.startTimeUTC, SHARKS_TZ, '');
+        out.push({
+          rowId: 'next', gameId: next.gameId, date: next.gameDate, dateLabel: d3.utcFormat('%a %b %-d')(new Date(`${next.gameDate}T12:00:00Z`)),
+          startTimeUTC: next.startTimeUTC, venueTimezone: next.venueTimezone, venue: next.venue,
+          venueSide: next.homeAway === 'home' ? 'vs' : 'at', opponent: next.opponent, opponentName: next.opponentName,
+          time: local.time, zone: local.zone, sjTime: sj.time === local.time && sj.zone === local.zone ? '' : `${sj.time} ${sj.zone}`,
+          scheduleState: next.scheduleState,
+        });
+      }
+      return out;
+    },
+  });
+
   // ===================== Drawings =====================
   const node = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -459,6 +541,47 @@
       items.push(say(node('span', 'sj-ov-stat'), src, r.rowId, ['Last game: ', ['lastResult', res], ' ', ['lastGf', String(r.lastGf)], '–', ['lastGa', String(r.lastGa)], ` ${r.lastVenue} `, ['lastOpponent', r.lastOpponent], ', ', ['lastDate', day(r.lastDate)]]));
     }
     el.replaceChildren(...items);
+  });
+
+  // ----- Playoff line and next game: the rest of the status line, this season only -----
+  dash.draw('ovNext', (el) => {
+    const d = dash.data('ovNext');
+    if (d.status === 'loading') return;
+    el.classList.remove('dash-skeleton');
+    const rows = rowsOf(d) ?? [];
+    const src = 'ovNext';
+    const line = rows.find((r) => r.rowId === 'line');
+    const next = rows.find((r) => r.rowId === 'next');
+    const items = [];
+    if (line) {
+      items.push(say(node('span', 'sj-ov-stat'), src, 'line', line.margin === 0 ? ['Level with the playoff line']
+        : [['marginAbs', String(line.marginAbs)], ` pt${line.marginAbs === 1 ? '' : 's'} `, ['marginSide', line.marginSide], ' the playoff line']));
+    }
+    if (next) {
+      items.push(say(node('span', 'sj-ov-stat'), src, 'next', ['Next: ', ['dateLabel', next.dateLabel], ` ${next.venueSide} `, ['opponent', next.opponent], ', ', ['time', next.time], ' ', ['zone', next.zone]]));
+    }
+    el.replaceChildren(...items);
+    if (!items.length) return;
+    const yours = (iso) => {
+      try {
+        return new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso));
+      } catch (e) {
+        return '';
+      }
+    };
+    itemTips(el, items, (i) => {
+      if (items[i].textContent.startsWith('Next')) {
+        return [`${next.dateLabel}: ${next.venueSide === 'vs' ? `${next.opponentName} at San Jose` : `at ${next.opponentName}`}${next.venue ? ` (${next.venue})` : ''}`,
+          `Puck drop ${next.time} ${next.zone}, local time${next.sjTime ? ` · ${next.sjTime} in San Jose` : ''}`,
+          yours(next.startTimeUTC) ? `Your time: ${yours(next.startTimeUTC)}` : '',
+          next.scheduleState && next.scheduleState !== 'OK' ? `Schedule: ${next.scheduleState}` : ''];
+      }
+      const gih = line.lineGamesInHand;
+      return [`${line.conference} Conference, NHL standings of ${day(line.date)}`,
+        `Sharks: ${line.points} pts in ${line.gamesPlayed} GP${line.wildcardSequence ? `, ${ordinal(line.wildcardSequence)} in the wild-card race` : `, ${ordinal(line.divisionSequence)} in the ${line.division}`}`,
+        `${line.lineSpot[0].toUpperCase()}${line.lineSpot.slice(1)}: ${line.lineTeam} ${line.linePoints} pts in ${line.lineGamesPlayed} GP${gih > 0 ? ` (${gih} game${gih === 1 ? '' : 's'} in hand on the Sharks)` : gih < 0 ? ` (Sharks have ${-gih} in hand)` : ''}`,
+        line.thirdTeam && !line.isIn ? `${line.division} 3rd, the other way in: ${line.thirdTeam} ${line.thirdPoints} pts in ${line.thirdGamesPlayed} GP` : ''];
+    });
   });
 
   // ----- The read -----
