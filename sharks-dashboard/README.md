@@ -8,9 +8,9 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 ## Where everything lives
 
 - **The dashboard**: https://claude.ai/artifact/4aLUep1TV94d9jt84sPyHs, made from the "Data" dashboard
-  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `sj.css`) and a note
+  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `overview.js`, `sj.css`) and a note
   for each data file (what it is, where it comes from, how often it changes) live in the artifact.
-- **A copy of the page code**: `page/`, the six files as the artifact serves them, so the page has a
+- **A copy of the page code**: `page/`, the seven files as the artifact serves them, so the page has a
   history to compare against and restore from. Refresh it whenever the page changes, and name the
   artifact's version of each file in the commit message.
 - **Test tools**: `tools/`, which render a copy of the page locally against the data files, so a

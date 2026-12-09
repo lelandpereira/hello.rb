@@ -35,9 +35,9 @@
     { k: 'ixg60', label: '5-on-5 individual expected goals per 60', short: '5v5 ixG/60', index: true, kv: 'ixg60', unit: 't5',
       raw: (r) => (r.t5 > 0 ? (60 * r.ix) / r.t5 : null) },
     { k: 'onxgf', label: '5-on-5 on-ice xGF%', short: '5v5 xGF%', index: false, center: 50, kv: 'xgf', unit: 't5',
-      raw: (r) => {
-        const f = adj() ? r.xf : r.rf;
-        const a = adj() ? r.xa : r.ra;
+      raw: (r, adj) => {
+        const f = adj ? r.xf : r.rf;
+        const a = adj ? r.xa : r.ra;
         return f + a > 0 ? (100 * f) / (f + a) : null;
       } },
     { k: 'relx', label: '5-on-5 relative xGF% (on-ice minus off-ice, raw)', short: 'Rel. xGF%', index: false, center: 0, kv: 'relxgf', unit: 't5',
@@ -49,7 +49,9 @@
   ];
   const MK = Object.fromEntries(M.map((m) => [m.k, m]));
   const PROD = ['prim60', 'pts60', 'ixg60', 'onxgf', 'relx', 'gsgp']; // production, for comparables
-  const kvMode = (m) => (m.k === 'onxgf' ? (adj() ? 'adj' : 'raw') : m.k === 'relx' ? 'raw' : '');
+  // The helpers and calcs below take adj (Adjusted mode) as an argument: the Development tab's calcs pass the page's
+  // Adjusted/Raw switch, and the Overview's twins pass true. A measure's raw(r, adj) reads it only for on-ice xGF%.
+  const kvMode = (m, adj) => (m.k === 'onxgf' ? (adj ? 'adj' : 'raw') : m.k === 'relx' ? 'raw' : '');
   const dv = (m, x, norm) => (x == null || !Number.isFinite(x) ? null : m.index ? (100 * x) / norm[m.k] : x);
   const fmtRaw = (m, x) => (x == null ? '—' : m.k === 'toipg' ? mmss(x) : m.k === 'onxgf' ? `${x.toFixed(1)}%` : m.k === 'relx' ? `${x > 0 ? '+' : ''}${x.toFixed(1)}` : x.toFixed(2));
   const fmtDv = (m, x) => (x == null ? '—' : m.index ? String(Math.round(x)) : m.k === 'relx' ? `${x > 0 ? '+' : ''}${x.toFixed(1)}` : x.toFixed(1));
@@ -69,11 +71,11 @@
 
   const normMap = (norms) => new Map(norms.map((n) => [n.rowId, n]));
   // Raw mode pulls nothing in: with no k, shrinkOf returns the value as it happened, with no range.
-  const kRow = (kv, m, group) => (adj() && m.kv ? kv.find((r) => r.metric === m.kv && r.xg === kvMode(m) && r.pos === group) ?? null : null);
+  const kRow = (kv, m, group, adj) => (adj && m.kv ? kv.find((r) => r.metric === m.kv && r.xg === kvMode(m, adj) && r.pos === group) ?? null : null);
   // Pull a season's rate toward the season's NHL average for the position by that stat's noise (k and sigma2 from
   // kValues), with a 90% range: shrunk = (n x observed + k x average) / (n + k), +/- 1.645 x sqrt(sigma2 / (n + k)).
-  const shrinkOf = (m, r, norm, kr) => {
-    const obs = m.raw(r);
+  const shrinkOf = (m, r, norm, kr, adj) => {
+    const obs = m.raw(r, adj);
     if (obs == null || !Number.isFinite(obs)) return null;
     const n = r[m.unit] || 0;
     if (!kr) return { obs, shr: obs, lo: null, hi: null };
@@ -82,11 +84,13 @@
     const half = 1.645 * Math.sqrt(kr.sigma2 / (n + kr.k));
     return { obs, shr, lo: shr - half, hi: shr + half };
   };
-  // Every history season on the display scale, observed (not shrunk): kept between calcs while the inputs stay the same.
-  let seasonMemo = null;
-  const seasonsOf = (hist, norms) => {
-    const mode = adj();
-    if (seasonMemo && seasonMemo.hist === hist && seasonMemo.norms === norms && seasonMemo.mode === mode) return seasonMemo.rows;
+  // Every history season on the display scale, observed (not shrunk): kept between calcs while the inputs stay the same,
+  // one copy for each mode.
+  const seasonMemo = new Map();
+  const seasonsOf = (hist, norms, adj) => {
+    const mode = !!adj;
+    const memo = seasonMemo.get(mode);
+    if (memo && memo.hist === hist && memo.norms === norms) return memo.rows;
     const N = normMap(norms);
     const rows = [];
     for (const r of hist) {
@@ -95,10 +99,10 @@
       const norm = N.get(`${season}|${group}`);
       if (!norm) continue;
       const v = {};
-      for (const m of M) v[m.k] = dv(m, m.raw(r), norm);
+      for (const m of M) v[m.k] = dv(m, m.raw(r, mode), norm);
       rows.push({ playerId: r.playerId, season, age: r.age, group, gp: r.gp, t5: r.t5, pool: r.t5 >= POOL_MIN, src: r, norm, v });
     }
-    seasonMemo = { hist, norms, mode, rows };
+    seasonMemo.set(mode, { hist, norms, rows });
     return rows;
   };
 
@@ -135,7 +139,7 @@
     inputs: ['devHistory', 'devNorms'],
     fn: (hist, norms) => {
       const buckets = new Map();
-      for (const s of seasonsOf(hist, norms)) {
+      for (const s of seasonsOf(hist, norms, adj())) {
         if (!s.pool || s.age < AGES[0] || s.age > AGES[AGES.length - 1]) continue;
         const key = `${s.group}|${s.age}`;
         if (!buckets.has(key)) buckets.set(key, []);
@@ -156,49 +160,50 @@
   });
 
   // ----- The young Sharks, this season -----
+  const devYoungOf = (adj, now, players, hist, norms, kv, games) => {
+    const cur = currentSeason(games);
+    const N = normMap(norms);
+    const P = new Map(players.map((p) => [p.playerId, p]));
+    const pastGp = new Map();
+    const pastT5 = new Map();
+    for (const r of hist) {
+      pastGp.set(r.playerId, (pastGp.get(r.playerId) || 0) + r.gp);
+      pastT5.set(r.playerId, (pastT5.get(r.playerId) || 0) + r.t5);
+    }
+    const rows = [];
+    for (const r of now) {
+      if (String(r.season) !== cur || r.team !== 'SJS' || !r.birthDate || !(r.gp > 0)) continue;
+      const age = ageOn(r.birthDate, cur);
+      if (age > YOUNG_MAX) continue;
+      const group = groupOf(r.position);
+      const norm = N.get(`${cur}|${group}`);
+      const p = P.get(r.playerId);
+      const row = {
+        rowId: r.playerId, playerId: r.playerId, name: r.name, pos: r.position, group, age, birthDate: r.birthDate,
+        gp: r.gp, t5: Math.round(r.t5), tA: r.tA, teamGames: norm.games, careerGp: (pastGp.get(r.playerId) || 0) + r.gp,
+        careerT5: Math.round((pastT5.get(r.playerId) || 0) + r.t5),
+        draft: !p ? '' : p.draftYear ? `drafted ${p.draftYear}, round ${p.draftRound}, #${p.draftPick}` : 'undrafted',
+      };
+      for (const m of M) {
+        const s = shrinkOf(m, r, norm, kRow(kv, m, group, adj), adj);
+        row[m.k] = s ? s.obs : null;
+        row[`${m.k}Shr`] = s ? s.shr : null;
+        row[`${m.k}Lo`] = s ? s.lo : null;
+        row[`${m.k}Hi`] = s ? s.hi : null;
+        row[`${m.k}Idx`] = s ? dv(m, s.shr, norm) : null;
+        row[`${m.k}IdxLo`] = s && s.lo != null ? dv(m, s.lo, norm) : null;
+        row[`${m.k}IdxHi`] = s && s.hi != null ? dv(m, s.hi, norm) : null;
+        row[`${m.k}IdxObs`] = s ? dv(m, s.obs, norm) : null;
+      }
+      rows.push(row);
+    }
+    return rows.sort((a, b) => b.t5 - a.t5);
+  };
   dash.calc('devYoung', {
     title: 'Young Sharks this season, with estimates',
     description: "Every skater who has played for the Sharks this season and is still with them (MoneyPuck's team for the season), aged 24 or under on February 1 of the season. For each Development measure: the season's observed value, an estimate (in Adjusted mode, shrunk with a 90% range: pulled toward this season's NHL average for the position by the stat's noise, from kValues; time on ice per game is a choice, not a noisy outcome, so it is not shrunk; in Raw mode, the observed value with no range), and the same on the display scale: an era index (100 = this season's NHL average for the position) for rates, percentage points for on-ice xGF% (Adjusted/Raw switch) and relative xGF% (raw: the off-ice side has no adjusted version).",
     inputs: ['devNow', 'devPlayers', 'devHistory', 'devNorms', 'kValues', 'games'],
-    fn: (now, players, hist, norms, kv, games) => {
-      const cur = currentSeason(games);
-      const N = normMap(norms);
-      const P = new Map(players.map((p) => [p.playerId, p]));
-      const pastGp = new Map();
-      const pastT5 = new Map();
-      for (const r of hist) {
-        pastGp.set(r.playerId, (pastGp.get(r.playerId) || 0) + r.gp);
-        pastT5.set(r.playerId, (pastT5.get(r.playerId) || 0) + r.t5);
-      }
-      const rows = [];
-      for (const r of now) {
-        if (String(r.season) !== cur || r.team !== 'SJS' || !r.birthDate || !(r.gp > 0)) continue;
-        const age = ageOn(r.birthDate, cur);
-        if (age > YOUNG_MAX) continue;
-        const group = groupOf(r.position);
-        const norm = N.get(`${cur}|${group}`);
-        const p = P.get(r.playerId);
-        const row = {
-          rowId: r.playerId, playerId: r.playerId, name: r.name, pos: r.position, group, age, birthDate: r.birthDate,
-          gp: r.gp, t5: Math.round(r.t5), tA: r.tA, teamGames: norm.games, careerGp: (pastGp.get(r.playerId) || 0) + r.gp,
-          careerT5: Math.round((pastT5.get(r.playerId) || 0) + r.t5),
-          draft: !p ? '' : p.draftYear ? `drafted ${p.draftYear}, round ${p.draftRound}, #${p.draftPick}` : 'undrafted',
-        };
-        for (const m of M) {
-          const s = shrinkOf(m, r, norm, kRow(kv, m, group));
-          row[m.k] = s ? s.obs : null;
-          row[`${m.k}Shr`] = s ? s.shr : null;
-          row[`${m.k}Lo`] = s ? s.lo : null;
-          row[`${m.k}Hi`] = s ? s.hi : null;
-          row[`${m.k}Idx`] = s ? dv(m, s.shr, norm) : null;
-          row[`${m.k}IdxLo`] = s && s.lo != null ? dv(m, s.lo, norm) : null;
-          row[`${m.k}IdxHi`] = s && s.hi != null ? dv(m, s.hi, norm) : null;
-          row[`${m.k}IdxObs`] = s ? dv(m, s.obs, norm) : null;
-        }
-        rows.push(row);
-      }
-      return rows.sort((a, b) => b.t5 - a.t5);
-    },
+    fn: (now, players, hist, norms, kv, games) => devYoungOf(adj(), now, players, hist, norms, kv, games),
   });
 
   // ----- Same-age percentiles -----
@@ -209,129 +214,152 @@
     // shown from the 1st to the 99th: a season beyond every pool season prints as the 1st or the 99th
     return Math.min(99, Math.max(1, (100 * (below + 0.5 * (upto - below))) / sorted.length));
   };
+  const devPctOf = (adj, young, hist, norms, players) => {
+    const names = new Map(players.map((p) => [p.playerId, p.name]));
+    const buckets = new Map();
+    for (const s of seasonsOf(hist, norms, adj)) {
+      if (!s.pool) continue;
+      const key = `${s.group}|${s.age}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(s);
+    }
+    return young.map((y) => {
+      const row = { rowId: y.rowId, playerId: y.playerId, name: y.name, pos: y.pos, group: y.group, age: y.age, gp: y.gp, t5: y.t5 };
+      const pool = buckets.get(`${y.group}|${y.age}`) ?? [];
+      for (const m of M) {
+        const list = pool.filter((s) => s.v[m.k] != null).sort((a, b) => a.v[m.k] - b.v[m.k]);
+        const vals = list.map((s) => s.v[m.k]);
+        const v = y[`${m.k}Idx`];
+        const p = pctOf(vals, v);
+        row[`${m.k}Idx`] = v;
+        row[`${m.k}Pct`] = p == null ? null : Math.round(p);
+        row[`${m.k}PctLo`] = y[`${m.k}IdxLo`] == null ? row[`${m.k}Pct`] : Math.round(pctOf(vals, y[`${m.k}IdxLo`]));
+        row[`${m.k}PctHi`] = y[`${m.k}IdxHi`] == null ? row[`${m.k}Pct`] : Math.round(pctOf(vals, y[`${m.k}IdxHi`]));
+        row[`${m.k}N`] = vals.length;
+        row[`${m.k}Rank`] = v == null ? null : 1 + vals.length - d3.bisectRight(vals, v);
+        const up = v == null ? null : list[d3.bisectRight(vals, v)];
+        const down = v == null ? null : list[d3.bisectRight(vals, v) - 1];
+        const say = (s) => (s ? `${names.get(s.playerId) ?? s.playerId}, ${seasonLabel(s.season)} (${fmtDv(m, s.v[m.k])})` : 'none');
+        row[`${m.k}Above`] = say(up);
+        row[`${m.k}Below`] = say(down);
+      }
+      return row;
+    });
+  };
   dash.calc('devPct', {
     title: "Young Sharks' percentiles among every NHL season at the same age",
     description: "For each young Shark and measure: where this season's estimate (display scale; shrunk in Adjusted mode, as it happened in Raw) falls among every NHL skater-season at the same age and position with 200+ minutes at 5-on-5, 2008-09 to 2025-26: percentile (share of those seasons below, ties counting half), the percentiles of the two ends of the 90% range, rank (1 = highest), the number of seasons, and the seasons just above and just below.",
     inputs: ['devYoung', 'devHistory', 'devNorms', 'devPlayers'],
-    fn: (young, hist, norms, players) => {
-      const names = new Map(players.map((p) => [p.playerId, p.name]));
-      const buckets = new Map();
-      for (const s of seasonsOf(hist, norms)) {
-        if (!s.pool) continue;
-        const key = `${s.group}|${s.age}`;
-        if (!buckets.has(key)) buckets.set(key, []);
-        buckets.get(key).push(s);
-      }
-      return young.map((y) => {
-        const row = { rowId: y.rowId, playerId: y.playerId, name: y.name, pos: y.pos, group: y.group, age: y.age, gp: y.gp, t5: y.t5 };
-        const pool = buckets.get(`${y.group}|${y.age}`) ?? [];
-        for (const m of M) {
-          const list = pool.filter((s) => s.v[m.k] != null).sort((a, b) => a.v[m.k] - b.v[m.k]);
-          const vals = list.map((s) => s.v[m.k]);
-          const v = y[`${m.k}Idx`];
-          const p = pctOf(vals, v);
-          row[`${m.k}Idx`] = v;
-          row[`${m.k}Pct`] = p == null ? null : Math.round(p);
-          row[`${m.k}PctLo`] = y[`${m.k}IdxLo`] == null ? row[`${m.k}Pct`] : Math.round(pctOf(vals, y[`${m.k}IdxLo`]));
-          row[`${m.k}PctHi`] = y[`${m.k}IdxHi`] == null ? row[`${m.k}Pct`] : Math.round(pctOf(vals, y[`${m.k}IdxHi`]));
-          row[`${m.k}N`] = vals.length;
-          row[`${m.k}Rank`] = v == null ? null : 1 + vals.length - d3.bisectRight(vals, v);
-          const up = v == null ? null : list[d3.bisectRight(vals, v)];
-          const down = v == null ? null : list[d3.bisectRight(vals, v) - 1];
-          const say = (s) => (s ? `${names.get(s.playerId) ?? s.playerId}, ${seasonLabel(s.season)} (${fmtDv(m, s.v[m.k])})` : 'none');
-          row[`${m.k}Above`] = say(up);
-          row[`${m.k}Below`] = say(down);
-        }
-        return row;
-      });
-    },
+    fn: (young, hist, norms, players) => devPctOf(adj(), young, hist, norms, players),
   });
 
   // ----- Comparables -----
   const THIN = 300; // under this many NHL minutes at 5-on-5, comparables rest mostly on games played
   const GAMES_SD = 0.3; // a difference of 30% of a season's games counts like one standard deviation
   const MIN_HALF = 250; // 5-on-5 minutes at which a season's production counts half
+  const devCompsOf = (adj, young, hist, norms, players, kv) => {
+    if (!young.length) return [];
+    const N = normMap(norms);
+    const kr = {};
+    for (const g of ['F', 'D']) for (const m of M) kr[g + m.k] = kRow(kv, m, g, adj);
+    const byPlayer = new Map();
+    const pool = { F: {}, D: {} };
+    for (const r of hist) {
+      const season = String(r.season);
+      const group = groupOf(r.position);
+      const norm = N.get(`${season}|${group}`);
+      if (!norm) continue;
+      const z = {};
+      for (const m of M) {
+        const s = shrinkOf(m, r, norm, kr[group + m.k], adj);
+        z[m.k] = s ? dv(m, s.shr, norm) : null;
+      }
+      const h = { age: r.age, gp: r.gp, t5: r.t5, share: Math.min(1, r.gp / norm.games), z };
+      if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, new Map());
+      byPlayer.get(r.playerId).set(r.age, h);
+      if (r.t5 >= POOL_MIN && r.age >= 18 && r.age <= 24) for (const k of [...PROD, 'toipg']) if (z[k] != null) (pool[group][k] ??= []).push(z[k]);
+    }
+    const sd = { F: {}, D: {} };
+    for (const g of ['F', 'D']) for (const k of [...PROD, 'toipg']) sd[g][k] = d3.deviation(pool[g][k] ?? []) || null;
+    const out = [];
+    for (const y of young) {
+      const S = new Map(byPlayer.get(y.playerId) ?? []);
+      S.set(y.age, { age: y.age, gp: y.gp, t5: y.t5, share: Math.min(1, y.gp / Math.max(1, y.teamGames)), z: Object.fromEntries(M.map((m) => [m.k, y[`${m.k}Idx`]])) });
+      const first = Math.max(18, Math.min(...S.keys()));
+      const scored = [];
+      for (const p of players) {
+        if (!p.full || p.playerId === y.playerId || groupOf(p.position) !== y.group) continue;
+        if (ageOn(p.birthDate, LAST) < y.age) continue; // their season at this age is not complete yet
+        const C = byPlayer.get(p.playerId);
+        if (!C) continue;
+        let sum = 0;
+        let ages = 0;
+        for (let a = Math.min(first, ...C.keys()); a <= y.age; a++) {
+          const s = S.get(a);
+          const h = C.get(a);
+          if (!s && !h) continue;
+          let d = (((s ? s.share : 0) - (h ? h.share : 0)) / GAMES_SD) ** 2;
+          if (s && h) {
+            if (s.z.toipg != null && h.z.toipg != null && sd[y.group].toipg) d += ((s.z.toipg - h.z.toipg) / sd[y.group].toipg) ** 2;
+            let prod = 0;
+            let np = 0;
+            for (const k of PROD) {
+              if (s.z[k] == null || h.z[k] == null || !sd[y.group][k]) continue;
+              prod += ((s.z[k] - h.z[k]) / sd[y.group][k]) ** 2;
+              np += 1;
+            }
+            const both = Math.min(s.t5, h.t5);
+            if (np) d += (both / (both + MIN_HALF)) * (prod / np);
+          }
+          sum += d;
+          ages += 1;
+        }
+        if (ages) scored.push({ p, dist: sum / ages });
+      }
+      scored.sort((a, b) => a.dist - b.dist);
+      const pick = (finished, n) => scored.filter((x) => !!x.p.finished === finished).slice(0, n);
+      for (const [finished, n] of [[true, 8], [false, 3]]) {
+        pick(finished, n).forEach(({ p, dist }, i) => {
+          out.push({
+            rowId: `${y.playerId}|${p.playerId}`, sharkId: y.playerId, compId: p.playerId, kind: finished ? 'finished' : 'developing',
+            rank: i + 1, name: p.name, pos: p.position, sim: Math.round(100 * Math.exp(-dist / 4)), dist: Math.round(dist * 100) / 100,
+            ages: `${first}–${y.age}`, ageNow: ageOn(p.birthDate, LAST),
+            draft: p.draftYear ? `${p.draftYear}, #${p.draftPick}` : 'Undrafted', careerGp: p.careerGp,
+            gp2327: p.gp2327 ?? null, p82: p.p82 ?? null, xgf2327: p.xgf2327 ?? null, gsIdx2327: p.gsIdx2327 ?? null,
+            role: p.role ?? null, topLine: p.topLine ?? null,
+            peak: p.peakSeason != null ? `${seasonLabel(p.peakSeason)}, age ${p.peakAge}: ${p.peakPts} pts in ${p.peakGp} GP` : null,
+          });
+        });
+      }
+    }
+    return out;
+  };
   dash.calc('devComps', {
     title: 'Comparables for each young Shark',
     description: "For each young Shark, the NHL skaters of the same position (forward or defence) whose careers through the same age were most alike, among players whose whole careers are in the data (18 or younger in 2008-09). For each age from 18 to the Shark's age this season, it compares games played (share of the season), time on ice per game (index), and six production measures (5-on-5 primary points/60, all-situation points/60, 5-on-5 ixG/60 and Game Score/GP as era indexes, on-ice and relative xGF%), each season shrunk toward its NHL average in Adjusted mode (as it happened in Raw) and each difference in standard deviations of the seasons at 18 to 24. Production counts in proportion to the smaller of the two players' 5-on-5 minutes that season (half at 250 minutes); games and ice time count in full. The distance is the mean over the ages either played; similarity = 100 x e^(-distance / 4). Finished: 27 or older in 2025-26, with what they became at 23 to 27 from devPlayers. Developing: the closest younger players, whose careers through this age are in the data.",
     inputs: ['devYoung', 'devHistory', 'devNorms', 'devPlayers', 'kValues'],
-    fn: (young, hist, norms, players, kv) => {
-      if (!young.length) return [];
-      const N = normMap(norms);
-      const kr = {};
-      for (const g of ['F', 'D']) for (const m of M) kr[g + m.k] = kRow(kv, m, g);
-      const byPlayer = new Map();
-      const pool = { F: {}, D: {} };
-      for (const r of hist) {
-        const season = String(r.season);
-        const group = groupOf(r.position);
-        const norm = N.get(`${season}|${group}`);
-        if (!norm) continue;
-        const z = {};
-        for (const m of M) {
-          const s = shrinkOf(m, r, norm, kr[group + m.k]);
-          z[m.k] = s ? dv(m, s.shr, norm) : null;
-        }
-        const h = { age: r.age, gp: r.gp, t5: r.t5, share: Math.min(1, r.gp / norm.games), z };
-        if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, new Map());
-        byPlayer.get(r.playerId).set(r.age, h);
-        if (r.t5 >= POOL_MIN && r.age >= 18 && r.age <= 24) for (const k of [...PROD, 'toipg']) if (z[k] != null) (pool[group][k] ??= []).push(z[k]);
-      }
-      const sd = { F: {}, D: {} };
-      for (const g of ['F', 'D']) for (const k of [...PROD, 'toipg']) sd[g][k] = d3.deviation(pool[g][k] ?? []) || null;
-      const out = [];
-      for (const y of young) {
-        const S = new Map(byPlayer.get(y.playerId) ?? []);
-        S.set(y.age, { age: y.age, gp: y.gp, t5: y.t5, share: Math.min(1, y.gp / Math.max(1, y.teamGames)), z: Object.fromEntries(M.map((m) => [m.k, y[`${m.k}Idx`]])) });
-        const first = Math.max(18, Math.min(...S.keys()));
-        const scored = [];
-        for (const p of players) {
-          if (!p.full || p.playerId === y.playerId || groupOf(p.position) !== y.group) continue;
-          if (ageOn(p.birthDate, LAST) < y.age) continue; // their season at this age is not complete yet
-          const C = byPlayer.get(p.playerId);
-          if (!C) continue;
-          let sum = 0;
-          let ages = 0;
-          for (let a = Math.min(first, ...C.keys()); a <= y.age; a++) {
-            const s = S.get(a);
-            const h = C.get(a);
-            if (!s && !h) continue;
-            let d = (((s ? s.share : 0) - (h ? h.share : 0)) / GAMES_SD) ** 2;
-            if (s && h) {
-              if (s.z.toipg != null && h.z.toipg != null && sd[y.group].toipg) d += ((s.z.toipg - h.z.toipg) / sd[y.group].toipg) ** 2;
-              let prod = 0;
-              let np = 0;
-              for (const k of PROD) {
-                if (s.z[k] == null || h.z[k] == null || !sd[y.group][k]) continue;
-                prod += ((s.z[k] - h.z[k]) / sd[y.group][k]) ** 2;
-                np += 1;
-              }
-              const both = Math.min(s.t5, h.t5);
-              if (np) d += (both / (both + MIN_HALF)) * (prod / np);
-            }
-            sum += d;
-            ages += 1;
-          }
-          if (ages) scored.push({ p, dist: sum / ages });
-        }
-        scored.sort((a, b) => a.dist - b.dist);
-        const pick = (finished, n) => scored.filter((x) => !!x.p.finished === finished).slice(0, n);
-        for (const [finished, n] of [[true, 8], [false, 3]]) {
-          pick(finished, n).forEach(({ p, dist }, i) => {
-            out.push({
-              rowId: `${y.playerId}|${p.playerId}`, sharkId: y.playerId, compId: p.playerId, kind: finished ? 'finished' : 'developing',
-              rank: i + 1, name: p.name, pos: p.position, sim: Math.round(100 * Math.exp(-dist / 4)), dist: Math.round(dist * 100) / 100,
-              ages: `${first}–${y.age}`, ageNow: ageOn(p.birthDate, LAST),
-              draft: p.draftYear ? `${p.draftYear}, #${p.draftPick}` : 'Undrafted', careerGp: p.careerGp,
-              gp2327: p.gp2327 ?? null, p82: p.p82 ?? null, xgf2327: p.xgf2327 ?? null, gsIdx2327: p.gsIdx2327 ?? null,
-              role: p.role ?? null, topLine: p.topLine ?? null,
-              peak: p.peakSeason != null ? `${seasonLabel(p.peakSeason)}, age ${p.peakAge}: ${p.peakPts} pts in ${p.peakGp} GP` : null,
-            });
-          });
-        }
-      }
-      return out;
-    },
+    fn: (young, hist, norms, players, kv) => devCompsOf(adj(), young, hist, norms, players, kv),
+  });
+
+  // ----- The Overview's twins: always Adjusted, whatever the Adjusted/Raw switch says -----
+  const OV = " The Overview's copy: always Adjusted (shrunk, adjusted on-ice xGF%), whatever the Adjusted/Raw switch says.";
+  dash.calc('ovDevYoung', {
+    title: 'Young Sharks this season, with estimates (Overview)',
+    description: `Every skater 24 or under on February 1 of the season who has played for the Sharks this season, with each Development measure shrunk toward this season's NHL average for the position, a 90% range, and the same on the display scale.${OV}`,
+    inputs: ['devNow', 'devPlayers', 'devHistory', 'devNorms', 'kValues', 'games'],
+    fn: (now, players, hist, norms, kv, games) => devYoungOf(true, now, players, hist, norms, kv, games),
+  });
+  dash.calc('ovDevPct', {
+    title: "Young Sharks' percentiles among every NHL season at the same age (Overview)",
+    description: `For each young Shark and measure: where this season's shrunk estimate falls among every NHL skater-season at the same age and position with 200+ minutes at 5-on-5, 2008-09 to 2025-26.${OV}`,
+    inputs: ['ovDevYoung', 'devHistory', 'devNorms', 'devPlayers'],
+    fn: (young, hist, norms, players) => devPctOf(true, young, hist, norms, players),
+  });
+  dash.calc('ovDevComps', {
+    title: 'Comparables for each young Shark (Overview)',
+    description: `For each young Shark, the NHL skaters of the same position whose careers through the same age were most alike, and what the finished ones became at 23 to 27.${OV}`,
+    inputs: ['ovDevYoung', 'devHistory', 'devNorms', 'devPlayers', 'kValues'],
+    fn: (young, hist, norms, players, kv) => devCompsOf(true, young, hist, norms, players, kv),
   });
 
   // ----- Shared state: the young Shark and measure the age curves show -----
@@ -355,7 +383,7 @@
   };
   const devTab = () => SJ.tabs.find((t) => t.getAttribute('aria-controls') === 'tab-dev');
   // From the Player tab: open this skater's Development view.
-  window.sjDev = { isYoung: (id) => !!youngRows()?.some((r) => r.playerId === id), open: (id) => { SJ.openTab(devTab(), { scroll: false }); choose(id, true); } };
+  window.sjDev = { isYoung: (id) => !!youngRows()?.some((r) => r.playerId === id), open: (id) => { SJ.openTab(devTab(), { scroll: false }); choose(id, true); }, short: Object.fromEntries(M.map((m) => [m.k, m.short])) };
 
   dash.draw('devPick', (sel) => {
     const rows = youngRows();
@@ -393,7 +421,7 @@
     }
     const m = metricOf();
     const bands = bandsD.data.filter((b) => b.metric === m.k && b.group === y.group && b.n >= BAND_MIN);
-    const seasons = seasonsOf(histD.data, normsD.data);
+    const seasons = seasonsOf(histD.data, normsD.data, adj());
     const mine = seasons.filter((s) => s.playerId === y.playerId && s.v[m.k] != null).sort((a, b) => a.age - b.age);
     const showComps = SJ.pressed('devcomps', 'on') === 'on';
     const comps = showComps && compsD.status === 'ok'
@@ -476,11 +504,11 @@
         const lines = [`Age ${age} · ${m.short}, ${m.index ? 'index' : m.k === 'onxgf' ? 'xGF%' : 'points'}`];
         lines.push(b && b.n ? `NHL, ${b.n} seasons${b.n < BAND_MIN ? ' (too few for a band)' : ''}: 10th ${fmtDv(m, b.p10)} · 25th ${fmtDv(m, b.p25)} · median ${fmtDv(m, b.p50)} · 75th ${fmtDv(m, b.p75)} · 90th ${fmtDv(m, b.p90)}` : 'No NHL seasons at this age with 200+ minutes');
         const s = mine.find((r) => r.age === age);
-        if (s) lines.push(`${y.name}, ${seasonLabel(s.season)}: ${fmtDv(m, s.v[m.k])}${m.index ? ` (raw ${fmtRaw(m, m.raw(s.src))})` : ''} in ${s.gp} GP, ${Math.round(s.t5)} 5v5 min${s.pool ? '' : ' (under 200 min: not in the bands)'}`);
+        if (s) lines.push(`${y.name}, ${seasonLabel(s.season)}: ${fmtDv(m, s.v[m.k])}${m.index ? ` (raw ${fmtRaw(m, m.raw(s.src, adj()))})` : ''} in ${s.gp} GP, ${Math.round(s.t5)} 5v5 min${s.pool ? '' : ' (under 200 min: not in the bands)'}`);
         if (age === y.age && cur.v != null) lines.push(`${y.name}, this season: ${adj() ? `${fmtDv(m, cur.v)} shrunk${cur.lo != null ? `, 90% range ${fmtDv(m, cur.lo)} to ${fmtDv(m, cur.hi)}` : ''}; observed ${fmtDv(m, cur.obs)}` : fmtDv(m, cur.v)}${m.index ? ` (raw ${fmtRaw(m, y[m.k])})` : ''}`);
         for (const c of comps) {
           const cs = c.pts.find((r) => r.age === age);
-          if (cs) lines.push(`${c.name}, ${seasonLabel(cs.season)}: ${fmtDv(m, cs.v[m.k])}${m.index ? ` (raw ${fmtRaw(m, m.raw(cs.src))})` : ''}`);
+          if (cs) lines.push(`${c.name}, ${seasonLabel(cs.season)}: ${fmtDv(m, cs.v[m.k])}${m.index ? ` (raw ${fmtRaw(m, m.raw(cs.src, adj()))})` : ''}`);
         }
         tip.show(lines, x(age), py);
       })

@@ -98,421 +98,431 @@
     },
   });
 
+  const priorsOf = (adj, picked, skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
+    const skaters = keep(skatersNow, skatersPast);
+    // MoneyPuck publishes no adjusted off-ice numbers: scale each team's raw off-ice xG by its own adjusted/raw ratio.
+    const ratio = new Map(keep(leagueNow, leaguePast).filter((t) => t.situation === '5on5').map((t) => [t.team, {
+      f: adj ? t.flurryScoreVenueAdjustedxGoalsFor / t.xGoalsFor : 1,
+      a: adj ? t.flurryScoreVenueAdjustedxGoalsAgainst / t.xGoalsAgainst : 1,
+    }]));
+    const F = adj ? 'OnIce_F_flurryScoreVenueAdjustedxGoals' : 'OnIce_F_xGoals';
+    const A = adj ? 'OnIce_A_flurryScoreVenueAdjustedxGoals' : 'OnIce_A_xGoals';
+    const out = [];
+    for (const group of ['F', 'D']) {
+      const rows = skaters.filter((r) => (r.position === 'D' ? 'D' : 'F') === group && r.icetime > 0);
+      const t = { min: 0, f: 0, a: 0, p: 0, ixg: 0, rel: 0 };
+      for (const r of rows) {
+        const min = r.icetime / 60;
+        const q = ratio.get(r.team) ?? { f: 1, a: 1 };
+        const offF = r.OffIce_F_xGoals * q.f;
+        const offA = r.OffIce_A_xGoals * q.a;
+        const on = r[F] + r[A] > 0 ? (100 * r[F]) / (r[F] + r[A]) : null;
+        const off = offF + offA > 0 ? (100 * offF) / (offF + offA) : null;
+        t.min += min;
+        t.f += r[F];
+        t.a += r[A];
+        t.p += r.I_F_points;
+        t.ixg += r.I_F_xGoals;
+        if (on != null && off != null) t.rel += (on - off) * min;
+      }
+      if (!t.min) continue;
+      out.push({
+        group,
+        minutes: Math.round(t.min),
+        xgf: (100 * t.f) / (t.f + t.a),
+        relxgf: t.rel / t.min,
+        xgf60: (60 * t.f) / t.min,
+        xga60: (60 * t.a) / t.min,
+        p60: (60 * t.p) / t.min,
+        ixg60: (60 * t.ixg) / t.min,
+      });
+    }
+    return out;
+  };
   seasonCalc('priors', {
     title: 'Position averages used for shrinkage',
     description: "The NHL average for forwards and for defencemen, weighted by 5-on-5 minutes, of each stat the dashboard shrinks in Adjusted mode: the value a skater with no minutes yet is assumed to have. On-ice expected goals follow the page's Adjusted/Raw switch.",
     inputs: ['leagueSkaters', 'leagueSkatersArchive', 'league', 'leagueArchive', 'games'],
-    fn: (skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => {
-      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
-      const adj = dash.params().xg === 'adj';
-      const skaters = keep(skatersNow, skatersPast);
-      // MoneyPuck publishes no adjusted off-ice numbers: scale each team's raw off-ice xG by its own adjusted/raw ratio.
-      const ratio = new Map(keep(leagueNow, leaguePast).filter((t) => t.situation === '5on5').map((t) => [t.team, {
-        f: adj ? t.flurryScoreVenueAdjustedxGoalsFor / t.xGoalsFor : 1,
-        a: adj ? t.flurryScoreVenueAdjustedxGoalsAgainst / t.xGoalsAgainst : 1,
-      }]));
-      const F = adj ? 'OnIce_F_flurryScoreVenueAdjustedxGoals' : 'OnIce_F_xGoals';
-      const A = adj ? 'OnIce_A_flurryScoreVenueAdjustedxGoals' : 'OnIce_A_xGoals';
-      const out = [];
-      for (const group of ['F', 'D']) {
-        const rows = skaters.filter((r) => (r.position === 'D' ? 'D' : 'F') === group && r.icetime > 0);
-        const t = { min: 0, f: 0, a: 0, p: 0, ixg: 0, rel: 0 };
-        for (const r of rows) {
-          const min = r.icetime / 60;
-          const q = ratio.get(r.team) ?? { f: 1, a: 1 };
-          const offF = r.OffIce_F_xGoals * q.f;
-          const offA = r.OffIce_A_xGoals * q.a;
-          const on = r[F] + r[A] > 0 ? (100 * r[F]) / (r[F] + r[A]) : null;
-          const off = offF + offA > 0 ? (100 * offF) / (offF + offA) : null;
-          t.min += min;
-          t.f += r[F];
-          t.a += r[A];
-          t.p += r.I_F_points;
-          t.ixg += r.I_F_xGoals;
-          if (on != null && off != null) t.rel += (on - off) * min;
-        }
-        if (!t.min) continue;
-        out.push({
-          group,
-          minutes: Math.round(t.min),
-          xgf: (100 * t.f) / (t.f + t.a),
-          relxgf: t.rel / t.min,
-          xgf60: (60 * t.f) / t.min,
-          xga60: (60 * t.a) / t.min,
-          p60: (60 * t.p) / t.min,
-          ixg60: (60 * t.ixg) / t.min,
-        });
-      }
-      return out;
-    },
+    fn: (skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => priorsOf(dash.params().xg === 'adj', dash.params().season, skatersNow, skatersPast, leagueNow, leaguePast, gamesNow),
   });
 
+  const playersOf = (adj, picked, skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
+    const skaters = keep(skatersNow, skatersPast);
+    const skaterGames = keep(skaterGamesNow, skaterGamesPast);
+    const games = keep(gamesNow, gamesPast);
+    const lastN = 10;
+    const share = (f, a) => (f + a > 0 ? Math.round((1000 * f) / (f + a)) / 10 : null);
+    const pct = (f, a) => (f + a > 0 ? (100 * f) / (f + a) : null);
+    const round = (x, dp) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** dp) / 10 ** dp);
+    const per60 = (n, sec) => (sec > 0 ? round((n * 3600) / sec, 2) : null);
+    // The team's adjusted/raw xG ratio over a set of its 5-on-5 games scales raw off-ice xG (MoneyPuck has no adjusted off-ice numbers).
+    const ratioOf = (teamGames) => {
+      const sum = (k) => teamGames.reduce((t, g) => t + g[k], 0);
+      return { f: sum('flurryScoreVenueAdjustedxGoalsFor') / sum('xGoalsFor') || 1, a: sum('flurryScoreVenueAdjustedxGoalsAgainst') / sum('xGoalsAgainst') || 1 };
+    };
+    const evGames = games.filter((g) => g.situation === '5on5').sort((a, b) => a.gameDate.localeCompare(b.gameDate));
+    const seasonRatio = ratioOf(evGames);
+    const recentRatio = ratioOf(evGames.slice(-lastN));
+    // all = all-situation totals, ev = 5-on-5 totals, gp = games in the window
+    const metrics = (playerId, window, info, all, ev, gp, ratio) => {
+      const secPerGame = Math.round(all.icetime / gp);
+      const onRaw = pct(ev.OnIce_F_xGoals, ev.OnIce_A_xGoals);
+      const onAdj = pct(ev.OnIce_F_flurryScoreVenueAdjustedxGoals, ev.OnIce_A_flurryScoreVenueAdjustedxGoals);
+      const offRaw = pct(ev.OffIce_F_xGoals, ev.OffIce_A_xGoals);
+      const offAdj = pct(ev.OffIce_F_xGoals * ratio.f, ev.OffIce_A_xGoals * ratio.a);
+      const onX = adj ? onAdj : onRaw;
+      const offX = adj ? offAdj : offRaw;
+      const shooting = ev.OnIce_F_shotsOnGoal > 0 ? ev.OnIce_F_goals / ev.OnIce_F_shotsOnGoal : 0;
+      const saves = ev.OnIce_A_shotsOnGoal > 0 ? 1 - ev.OnIce_A_goals / ev.OnIce_A_shotsOnGoal : 1;
+      const cfRaw = share(ev.OnIce_F_shotAttempts, ev.OnIce_A_shotAttempts);
+      const cfAdj = share(ev.OnIce_F_scoreAdjustedShotsAttempts, ev.OnIce_A_scoreAdjustedShotsAttempts);
+      const ffRaw = share(ev.OnIce_F_unblockedShotAttempts, ev.OnIce_A_unblockedShotAttempts);
+      const ffAdj = share(ev.OnIce_F_scoreAdjustedUnblockedShotAttempts, ev.OnIce_A_scoreAdjustedUnblockedShotAttempts);
+      const relRaw = onRaw != null && offRaw != null ? round(onRaw - offRaw, 1) : null;
+      const relAdj = onAdj != null && offAdj != null ? round(onAdj - offAdj, 1) : null;
+      return {
+        rowId: `${playerId}-${window}`,
+        playerId,
+        window,
+        name: info.name,
+        last: info.name.split(' ').slice(1).join(' ') || info.name,
+        pos: info.position,
+        group: info.position === 'D' ? 'D' : 'F',
+        gp,
+        toiGP: `${Math.floor(secPerGame / 60)}:${String(secPerGame % 60).padStart(2, '0')}`,
+        toiSec: secPerGame,
+        toi5: Math.round(ev.icetime / 60),
+        g: all.I_F_goals,
+        a: all.I_F_primaryAssists + all.I_F_secondaryAssists,
+        p: all.I_F_points,
+        ixg: round(all.I_F_xGoals, 1),
+        gs: round(all.gameScore, 1),
+        gsgp: round(all.gameScore / gp, 2),
+        gax: round(all.I_F_goals - all.I_F_xGoals, 1),
+        cf: adj ? cfAdj : cfRaw,
+        cfRaw,
+        cfAdj,
+        ff: adj ? ffAdj : ffRaw,
+        ffRaw,
+        ffAdj,
+        scf: share(ev.OnIce_F_mediumDangerShots + ev.OnIce_F_highDangerShots, ev.OnIce_A_mediumDangerShots + ev.OnIce_A_highDangerShots),
+        hdFor: ev.OnIce_F_highDangerShots,
+        hdAgainst: ev.OnIce_A_highDangerShots,
+        xgf: round(onX, 1),
+        xgfRaw: round(onRaw, 1),
+        xgfAdj: round(onAdj, 1),
+        xgfOff: round(offX, 1),
+        gf: share(ev.OnIce_F_goals, ev.OnIce_A_goals),
+        relxgf: adj ? relAdj : relRaw,
+        relxgfRaw: relRaw,
+        relxgfAdj: relAdj,
+        pdo: round(shooting + saves, 3),
+        sogFor: ev.OnIce_F_shotsOnGoal,
+        sogAgainst: ev.OnIce_A_shotsOnGoal,
+        goalsFor: ev.OnIce_F_goals,
+        goalsAgainst: ev.OnIce_A_goals,
+        p60: per60(ev.I_F_points, ev.icetime),
+        isc60: per60(ev.I_F_mediumDangerShots + ev.I_F_highDangerShots, ev.icetime),
+        ixg60: per60(ev.I_F_xGoals, ev.icetime),
+        xgf60: per60(adj ? ev.OnIce_F_flurryScoreVenueAdjustedxGoals : ev.OnIce_F_xGoals, ev.icetime),
+        xga60: per60(adj ? ev.OnIce_A_flurryScoreVenueAdjustedxGoals : ev.OnIce_A_xGoals, ev.icetime),
+        xgf60Raw: per60(ev.OnIce_F_xGoals, ev.icetime),
+        xgf60Adj: per60(ev.OnIce_F_flurryScoreVenueAdjustedxGoals, ev.icetime),
+        xga60Raw: per60(ev.OnIce_A_xGoals, ev.icetime),
+        xga60Adj: per60(ev.OnIce_A_flurryScoreVenueAdjustedxGoals, ev.icetime),
+        oz: null,
+        ozVsAvg: null,
+      };
+    };
+    const out = [];
+    // NHL EDGE has season totals only, so the last-10 rows leave OZ time blank.
+    const zone = new Map(keep(edgeNow || [], edgePast || []).filter((e) => (e.ozEs ?? e.ozTimeEs) != null).map((e) => [e.playerId, e]));
+    const withZone = (r) => {
+      const e = zone.get(r.playerId);
+      const oz = e ? e.ozEs ?? e.ozTimeEs : null;
+      r.oz = oz == null ? null : round(oz * 100, 1);
+      r.ozVsAvg = oz == null || e.ozEsLeague == null ? null : round((oz - e.ozEsLeague) * 100, 1);
+      return r;
+    };
+    const totals = new Map();
+    for (const row of skaters) {
+      if (!totals.has(row.playerId)) totals.set(row.playerId, {});
+      totals.get(row.playerId)[row.situation] = row;
+    }
+    for (const [playerId, s] of totals) {
+      if (!s.all || !s['5on5'] || !s.all.games_played) continue;
+      out.push(withZone(metrics(playerId, 'season', s.all, s.all, s['5on5'], s.all.games_played, seasonRatio)));
+    }
+    // The team's last 10 games, and each skater's totals in the ones they played.
+    const recent = new Set(games.filter((g) => g.situation === 'all')
+      .sort((a, b) => a.gameDate.localeCompare(b.gameDate)).slice(-lastN).map((g) => g.gameId));
+    const sums = new Map();
+    for (const row of skaterGames) {
+      if (!recent.has(row.gameId)) continue;
+      if (!sums.has(row.playerId)) sums.set(row.playerId, { all: {}, '5on5': {}, games: new Set() });
+      const acc = sums.get(row.playerId);
+      const bucket = acc[row.situation];
+      for (const [k, v] of Object.entries(row)) if (typeof v === 'number') bucket[k] = (bucket[k] || 0) + v;
+      if (row.situation === 'all') acc.games.add(row.gameId);
+    }
+    for (const [playerId, acc] of sums) {
+      const info = totals.get(playerId)?.all;
+      if (!info || !acc.games.size || !(acc['5on5'].icetime > 0)) continue;
+      out.push(metrics(playerId, 'last10', info, acc.all, acc['5on5'], acc.games.size, recentRatio));
+    }
+
+    // Shrinkage: shrunk = (n * observed + k * prior) / (n + k), with n the 5-on-5 minutes in the window,
+    // k from split-half reliability (the kValues file) and the prior the NHL average at the position.
+    // 90% range: shrunk +/- 1.645 * sqrt(sigma2 / (n + k)). Adjusted mode only: Raw shows every number as it happened.
+    const mode = (metric) => (['xgf', 'xgf60', 'xga60', 'cf', 'ff'].includes(metric) ? (adj ? 'adj' : 'raw') : metric === 'relxgf' ? 'raw' : '');
+    const kv = new Map(kValues.map((r) => [`${r.metric}|${r.xg ?? ''}|${r.pos}`, r]));
+    const kOf = (metric, group) => kv.get(`${metric}|${mode(metric)}|${group}`);
+    const prior = new Map(priors.map((p) => [p.group, p]));
+    const SHRUNK = { xgf: 1, relxgf: 1, xgf60: 2, xga60: 2, p60: 2, ixg60: 2 };
+    for (const r of out) {
+      const pr = prior.get(r.group);
+      for (const [m, dp] of Object.entries(SHRUNK)) {
+        const k = kOf(m, r.group);
+        const obs = r[m];
+        if (!adj || !k || !pr || obs == null || !(r.toi5 > 0)) { r[`${m}Shr`] = null; r[`${m}Lo`] = null; r[`${m}Hi`] = null; continue; }
+        const w = r.toi5 / (r.toi5 + k.k);
+        const shr = w * obs + (1 - w) * pr[m];
+        const half = 1.645 * Math.sqrt(k.sigma2 / (r.toi5 + k.k));
+        r[`${m}Shr`] = round(shr, dp);
+        r[`${m}Lo`] = round(shr - half, dp);
+        r[`${m}Hi`] = round(shr + half, dp);
+      }
+      const kx = kOf('xgf', r.group);
+      r.reliability = kx ? round(r.toi5 / (r.toi5 + kx.k), 2) : null;
+      r.halfSignalMin = kx ? Math.round(kx.k) : null;
+      r.thin = kx ? r.toi5 < kx.k : false;
+    }
+
+    // Last 10 against the rest of the season: a change counts only when it is bigger than 90% of what
+    // game-to-game noise alone would give. Noise per minute (per game for Game Score) is sigma2 from kValues.
+    const CHANGE = ['gsgp', 'p60', 'isc60', 'cf', 'ff', 'scf', 'xgf', 'gf', 'relxgf'];
+    const seasonOf = new Map(out.filter((r) => r.window === 'season').map((r) => [r.playerId, r]));
+    for (const r of out.filter((x) => x.window === 'last10')) {
+      const s = seasonOf.get(r.playerId);
+      for (const m of CHANGE) {
+        const k = kOf(m, r.group);
+        const perGame = k && k.per === 'games';
+        const n10 = perGame ? r.gp : r.toi5;
+        const nAll = s ? (perGame ? s.gp : s.toi5) : 0;
+        if (!k || !s || r[m] == null || s[m] == null || !(n10 > 0) || !(nAll - n10 > 0)) { r[`${m}Move`] = null; continue; }
+        // last10 - season = (1 - w) * (last10 - rest), w = n10 / nAll
+        const sd = (1 - n10 / nAll) * Math.sqrt(k.sigma2 * (1 / n10 + 1 / (nAll - n10)));
+        const z = (r[m] - s[m]) / sd;
+        r[`${m}Move`] = Math.abs(z) >= 1.645 ? Math.sign(z) : 0;
+        r[`${m}Band`] = round(1.645 * sd, 2);
+      }
+    }
+    return out;
+  };
   seasonCalc('players', {
     title: 'Skater metrics',
     description: "Each Sharks skater's 5-on-5 on-ice shares, relative xGF%, PDO and per-60 rates, plus all-situation scoring and ice time, for the season and for the team's last 10 games. On-ice expected goals and shot attempts follow the page's Adjusted/Raw switch (both versions are kept). In Adjusted mode, six stats also get a shrunk estimate with a 90% range, pulled toward the NHL position average by the amount that stat's game-to-game noise calls for; in Raw mode nothing is shrunk. Last-10 rows say whether each change from the season is bigger than that noise. Season rows also carry NHL EDGE's even-strength offensive-zone time and its gap to the NHL average at the skater's position.",
     inputs: ['skaters', 'skatersArchive', 'skaterGames', 'skaterGamesArchive', 'games', 'gamesArchive', 'edge', 'edgeArchive', 'kValues', 'priors'],
-    fn: (skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => {
-      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
-      const adj = dash.params().xg === 'adj';
-      const skaters = keep(skatersNow, skatersPast);
-      const skaterGames = keep(skaterGamesNow, skaterGamesPast);
-      const games = keep(gamesNow, gamesPast);
-      const lastN = 10;
-      const share = (f, a) => (f + a > 0 ? Math.round((1000 * f) / (f + a)) / 10 : null);
-      const pct = (f, a) => (f + a > 0 ? (100 * f) / (f + a) : null);
-      const round = (x, dp) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** dp) / 10 ** dp);
-      const per60 = (n, sec) => (sec > 0 ? round((n * 3600) / sec, 2) : null);
-      // The team's adjusted/raw xG ratio over a set of its 5-on-5 games scales raw off-ice xG (MoneyPuck has no adjusted off-ice numbers).
-      const ratioOf = (teamGames) => {
-        const sum = (k) => teamGames.reduce((t, g) => t + g[k], 0);
-        return { f: sum('flurryScoreVenueAdjustedxGoalsFor') / sum('xGoalsFor') || 1, a: sum('flurryScoreVenueAdjustedxGoalsAgainst') / sum('xGoalsAgainst') || 1 };
-      };
-      const evGames = games.filter((g) => g.situation === '5on5').sort((a, b) => a.gameDate.localeCompare(b.gameDate));
-      const seasonRatio = ratioOf(evGames);
-      const recentRatio = ratioOf(evGames.slice(-lastN));
-      // all = all-situation totals, ev = 5-on-5 totals, gp = games in the window
-      const metrics = (playerId, window, info, all, ev, gp, ratio) => {
-        const secPerGame = Math.round(all.icetime / gp);
-        const onRaw = pct(ev.OnIce_F_xGoals, ev.OnIce_A_xGoals);
-        const onAdj = pct(ev.OnIce_F_flurryScoreVenueAdjustedxGoals, ev.OnIce_A_flurryScoreVenueAdjustedxGoals);
-        const offRaw = pct(ev.OffIce_F_xGoals, ev.OffIce_A_xGoals);
-        const offAdj = pct(ev.OffIce_F_xGoals * ratio.f, ev.OffIce_A_xGoals * ratio.a);
-        const onX = adj ? onAdj : onRaw;
-        const offX = adj ? offAdj : offRaw;
-        const shooting = ev.OnIce_F_shotsOnGoal > 0 ? ev.OnIce_F_goals / ev.OnIce_F_shotsOnGoal : 0;
-        const saves = ev.OnIce_A_shotsOnGoal > 0 ? 1 - ev.OnIce_A_goals / ev.OnIce_A_shotsOnGoal : 1;
-        const cfRaw = share(ev.OnIce_F_shotAttempts, ev.OnIce_A_shotAttempts);
-        const cfAdj = share(ev.OnIce_F_scoreAdjustedShotsAttempts, ev.OnIce_A_scoreAdjustedShotsAttempts);
-        const ffRaw = share(ev.OnIce_F_unblockedShotAttempts, ev.OnIce_A_unblockedShotAttempts);
-        const ffAdj = share(ev.OnIce_F_scoreAdjustedUnblockedShotAttempts, ev.OnIce_A_scoreAdjustedUnblockedShotAttempts);
-        const relRaw = onRaw != null && offRaw != null ? round(onRaw - offRaw, 1) : null;
-        const relAdj = onAdj != null && offAdj != null ? round(onAdj - offAdj, 1) : null;
-        return {
-          rowId: `${playerId}-${window}`,
-          playerId,
-          window,
-          name: info.name,
-          last: info.name.split(' ').slice(1).join(' ') || info.name,
-          pos: info.position,
-          group: info.position === 'D' ? 'D' : 'F',
-          gp,
-          toiGP: `${Math.floor(secPerGame / 60)}:${String(secPerGame % 60).padStart(2, '0')}`,
-          toiSec: secPerGame,
-          toi5: Math.round(ev.icetime / 60),
-          g: all.I_F_goals,
-          a: all.I_F_primaryAssists + all.I_F_secondaryAssists,
-          p: all.I_F_points,
-          ixg: round(all.I_F_xGoals, 1),
-          gs: round(all.gameScore, 1),
-          gsgp: round(all.gameScore / gp, 2),
-          gax: round(all.I_F_goals - all.I_F_xGoals, 1),
-          cf: adj ? cfAdj : cfRaw,
-          cfRaw,
-          cfAdj,
-          ff: adj ? ffAdj : ffRaw,
-          ffRaw,
-          ffAdj,
-          scf: share(ev.OnIce_F_mediumDangerShots + ev.OnIce_F_highDangerShots, ev.OnIce_A_mediumDangerShots + ev.OnIce_A_highDangerShots),
-          hdFor: ev.OnIce_F_highDangerShots,
-          hdAgainst: ev.OnIce_A_highDangerShots,
-          xgf: round(onX, 1),
-          xgfRaw: round(onRaw, 1),
-          xgfAdj: round(onAdj, 1),
-          xgfOff: round(offX, 1),
-          gf: share(ev.OnIce_F_goals, ev.OnIce_A_goals),
-          relxgf: adj ? relAdj : relRaw,
-          relxgfRaw: relRaw,
-          relxgfAdj: relAdj,
-          pdo: round(shooting + saves, 3),
-          sogFor: ev.OnIce_F_shotsOnGoal,
-          sogAgainst: ev.OnIce_A_shotsOnGoal,
-          goalsFor: ev.OnIce_F_goals,
-          goalsAgainst: ev.OnIce_A_goals,
-          p60: per60(ev.I_F_points, ev.icetime),
-          isc60: per60(ev.I_F_mediumDangerShots + ev.I_F_highDangerShots, ev.icetime),
-          ixg60: per60(ev.I_F_xGoals, ev.icetime),
-          xgf60: per60(adj ? ev.OnIce_F_flurryScoreVenueAdjustedxGoals : ev.OnIce_F_xGoals, ev.icetime),
-          xga60: per60(adj ? ev.OnIce_A_flurryScoreVenueAdjustedxGoals : ev.OnIce_A_xGoals, ev.icetime),
-          xgf60Raw: per60(ev.OnIce_F_xGoals, ev.icetime),
-          xgf60Adj: per60(ev.OnIce_F_flurryScoreVenueAdjustedxGoals, ev.icetime),
-          xga60Raw: per60(ev.OnIce_A_xGoals, ev.icetime),
-          xga60Adj: per60(ev.OnIce_A_flurryScoreVenueAdjustedxGoals, ev.icetime),
-          oz: null,
-          ozVsAvg: null,
-        };
-      };
-      const out = [];
-      // NHL EDGE has season totals only, so the last-10 rows leave OZ time blank.
-      const zone = new Map(keep(edgeNow || [], edgePast || []).filter((e) => (e.ozEs ?? e.ozTimeEs) != null).map((e) => [e.playerId, e]));
-      const withZone = (r) => {
-        const e = zone.get(r.playerId);
-        const oz = e ? e.ozEs ?? e.ozTimeEs : null;
-        r.oz = oz == null ? null : round(oz * 100, 1);
-        r.ozVsAvg = oz == null || e.ozEsLeague == null ? null : round((oz - e.ozEsLeague) * 100, 1);
-        return r;
-      };
-      const totals = new Map();
-      for (const row of skaters) {
-        if (!totals.has(row.playerId)) totals.set(row.playerId, {});
-        totals.get(row.playerId)[row.situation] = row;
-      }
-      for (const [playerId, s] of totals) {
-        if (!s.all || !s['5on5'] || !s.all.games_played) continue;
-        out.push(withZone(metrics(playerId, 'season', s.all, s.all, s['5on5'], s.all.games_played, seasonRatio)));
-      }
-      // The team's last 10 games, and each skater's totals in the ones they played.
-      const recent = new Set(games.filter((g) => g.situation === 'all')
-        .sort((a, b) => a.gameDate.localeCompare(b.gameDate)).slice(-lastN).map((g) => g.gameId));
-      const sums = new Map();
-      for (const row of skaterGames) {
-        if (!recent.has(row.gameId)) continue;
-        if (!sums.has(row.playerId)) sums.set(row.playerId, { all: {}, '5on5': {}, games: new Set() });
-        const acc = sums.get(row.playerId);
-        const bucket = acc[row.situation];
-        for (const [k, v] of Object.entries(row)) if (typeof v === 'number') bucket[k] = (bucket[k] || 0) + v;
-        if (row.situation === 'all') acc.games.add(row.gameId);
-      }
-      for (const [playerId, acc] of sums) {
-        const info = totals.get(playerId)?.all;
-        if (!info || !acc.games.size || !(acc['5on5'].icetime > 0)) continue;
-        out.push(metrics(playerId, 'last10', info, acc.all, acc['5on5'], acc.games.size, recentRatio));
-      }
-
-      // Shrinkage: shrunk = (n * observed + k * prior) / (n + k), with n the 5-on-5 minutes in the window,
-      // k from split-half reliability (the kValues file) and the prior the NHL average at the position.
-      // 90% range: shrunk +/- 1.645 * sqrt(sigma2 / (n + k)). Adjusted mode only: Raw shows every number as it happened.
-      const mode = (metric) => (['xgf', 'xgf60', 'xga60', 'cf', 'ff'].includes(metric) ? (adj ? 'adj' : 'raw') : metric === 'relxgf' ? 'raw' : '');
-      const kv = new Map(kValues.map((r) => [`${r.metric}|${r.xg ?? ''}|${r.pos}`, r]));
-      const kOf = (metric, group) => kv.get(`${metric}|${mode(metric)}|${group}`);
-      const prior = new Map(priors.map((p) => [p.group, p]));
-      const SHRUNK = { xgf: 1, relxgf: 1, xgf60: 2, xga60: 2, p60: 2, ixg60: 2 };
-      for (const r of out) {
-        const pr = prior.get(r.group);
-        for (const [m, dp] of Object.entries(SHRUNK)) {
-          const k = kOf(m, r.group);
-          const obs = r[m];
-          if (!adj || !k || !pr || obs == null || !(r.toi5 > 0)) { r[`${m}Shr`] = null; r[`${m}Lo`] = null; r[`${m}Hi`] = null; continue; }
-          const w = r.toi5 / (r.toi5 + k.k);
-          const shr = w * obs + (1 - w) * pr[m];
-          const half = 1.645 * Math.sqrt(k.sigma2 / (r.toi5 + k.k));
-          r[`${m}Shr`] = round(shr, dp);
-          r[`${m}Lo`] = round(shr - half, dp);
-          r[`${m}Hi`] = round(shr + half, dp);
-        }
-        const kx = kOf('xgf', r.group);
-        r.reliability = kx ? round(r.toi5 / (r.toi5 + kx.k), 2) : null;
-        r.halfSignalMin = kx ? Math.round(kx.k) : null;
-        r.thin = kx ? r.toi5 < kx.k : false;
-      }
-
-      // Last 10 against the rest of the season: a change counts only when it is bigger than 90% of what
-      // game-to-game noise alone would give. Noise per minute (per game for Game Score) is sigma2 from kValues.
-      const CHANGE = ['gsgp', 'p60', 'isc60', 'cf', 'ff', 'scf', 'xgf', 'gf', 'relxgf'];
-      const seasonOf = new Map(out.filter((r) => r.window === 'season').map((r) => [r.playerId, r]));
-      for (const r of out.filter((x) => x.window === 'last10')) {
-        const s = seasonOf.get(r.playerId);
-        for (const m of CHANGE) {
-          const k = kOf(m, r.group);
-          const perGame = k && k.per === 'games';
-          const n10 = perGame ? r.gp : r.toi5;
-          const nAll = s ? (perGame ? s.gp : s.toi5) : 0;
-          if (!k || !s || r[m] == null || s[m] == null || !(n10 > 0) || !(nAll - n10 > 0)) { r[`${m}Move`] = null; continue; }
-          // last10 - season = (1 - w) * (last10 - rest), w = n10 / nAll
-          const sd = (1 - n10 / nAll) * Math.sqrt(k.sigma2 * (1 / n10 + 1 / (nAll - n10)));
-          const z = (r[m] - s[m]) / sd;
-          r[`${m}Move`] = Math.abs(z) >= 1.645 ? Math.sign(z) : 0;
-          r[`${m}Band`] = round(1.645 * sd, 2);
-        }
-      }
-      return out;
-    },
+    fn: (skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => playersOf(dash.params().xg === 'adj', dash.params().season, skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors),
   });
 
+  // Game bootstrap, shared by the team summary and the Overview: 2,000 resamples of a list of games, with replacement,
+  // from a seeded generator, so the same data always gives the same range. sums(list, f, a) is one resample's totals of f and a.
+  const bootstrap = (seed) => {
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const sums = (list, f, a) => {
+      let F = 0;
+      let A = 0;
+      for (let i = 0; i < list.length; i++) { const g = list[Math.floor(rand() * list.length)]; F += f(g); A += a(g); }
+      return [F, A];
+    };
+    const q = (xs, p) => xs[Math.min(xs.length - 1, Math.max(0, Math.round(p * (xs.length - 1))))];
+    return { draws: 2000, sums, q };
+  };
+  const summaryOf = (adj, picked, leagueNow, leaguePast, gamesNow, gamesPast, players) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
+    const allLeague = keep(leagueNow, leaguePast);
+    const games = keep(gamesNow, gamesPast);
+    const team = 'SJS';
+    const league = allLeague.filter((t) => t.situation === '5on5');
+    const lastN = 10;
+    const regularMinutes = 100;
+    const share = (f, a) => (f + a > 0 ? Math.round((1000 * f) / (f + a)) / 10 : null);
+    const round = (x, dp) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** dp) / 10 ** dp);
+    const ordinal = (n) => {
+      const s = ['th', 'st', 'nd', 'rd'];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    };
+    const sum = (rows, get) => rows.reduce((t, r) => t + get(r), 0);
+    const sj = league.find((t) => t.team === team);
+    if (!sj) return [];
+    const ev = games.filter((g) => g.situation === '5on5').sort((a, b) => a.gameDate.localeCompare(b.gameDate));
+    const recent = ev.slice(-lastN);
+    const rest = ev.slice(0, Math.max(0, ev.length - lastN));
+    const raw = {
+      xgf: [(t) => t.xGoalsFor, (t) => t.xGoalsAgainst],
+      cf: [(t) => t.shotAttemptsFor, (t) => t.shotAttemptsAgainst],
+      ff: [(t) => t.unblockedShotAttemptsFor, (t) => t.unblockedShotAttemptsAgainst],
+    };
+    const adjusted = {
+      xgf: [(t) => t.flurryScoreVenueAdjustedxGoalsFor, (t) => t.flurryScoreVenueAdjustedxGoalsAgainst],
+      cf: [(t) => t.scoreAdjustedShotsAttemptsFor, (t) => t.scoreAdjustedShotsAttemptsAgainst],
+      ff: [(t) => t.scoreAdjustedUnblockedShotAttemptsFor, (t) => t.scoreAdjustedUnblockedShotAttemptsAgainst],
+    };
+    const metrics = {
+      ...(adj ? adjusted : raw),
+      scf: [(t) => t.mediumDangerShotsFor + t.highDangerShotsFor, (t) => t.mediumDangerShotsAgainst + t.highDangerShotsAgainst],
+      gf: [(t) => t.goalsFor, (t) => t.goalsAgainst],
+    };
+    // Game bootstrap: resample games with replacement. Seeded, so the same data always gives the same range.
+    const boot = bootstrap(20261209);
+    const draws = boot.draws;
+    const resample = (list, f, a) => {
+      const [F, A] = boot.sums(list, f, a);
+      return F + A > 0 ? (100 * F) / (F + A) : 50;
+    };
+    const q = boot.q;
+    const range = (list, f, a) => {
+      const xs = Array.from({ length: draws }, () => resample(list, f, a)).sort((x, y) => x - y);
+      return [q(xs, 0.05), q(xs, 0.95)];
+    };
+    const row = {
+      gp: sj.games_played,
+      through: ev.length ? ev[ev.length - 1].gameDate : '',
+      recentGames: recent.length,
+      leagueTeams: league.length,
+      xgMode: adj ? 'adjusted' : 'raw',
+      xgOtherMode: adj ? 'raw' : 'adjusted',
+      // A data file built by an older refresh has no adjusted columns; the loader filled them from raw.
+      xgModeNote: adj && (sj.xgAdjMissing || ev.some((g) => g.xgAdjMissing))
+        ? "meant to be adjusted, but today's data files have no adjusted numbers, so they are raw"
+        : adj ? 'adjusted for flurries, score and venue' : 'raw, with no adjustments',
+      xgOtherModeLabel: adj ? 'Raw' : 'Adjusted',
+    };
+    for (const [k, [f, a]] of Object.entries(metrics)) {
+      const rate = (t) => f(t) / (f(t) + a(t));
+      const rank = league.filter((t) => rate(t) > rate(sj)).length + 1;
+      row[k] = share(f(sj), a(sj));
+      row[k + 'Rank'] = rank;
+      row[k + 'RankLabel'] = ordinal(rank);
+      row[k + 'Recent'] = share(sum(recent, f), sum(recent, a));
+      row[k + 'RecentDiff'] = row[k + 'Recent'] != null && row[k] != null ? round(row[k + 'Recent'] - row[k], 1) : null;
+      if (ev.length >= 5) {
+        const [lo, hi] = range(ev, f, a);
+        row[k + 'Lo'] = round(lo, 1);
+        row[k + 'Hi'] = round(hi, 1);
+      }
+      if (recent.length === lastN && rest.length >= 5) {
+        const diffs = Array.from({ length: draws }, () => resample(recent, f, a) - resample(rest, f, a)).sort((x, y) => x - y);
+        const [dlo, dhi] = [q(diffs, 0.05), q(diffs, 0.95)];
+        row[k + 'RecentNoise'] = dlo > 0 ? 'better than the other games by more than noise' : dhi < 0 ? 'worse than the other games by more than noise' : 'within game-to-game noise';
+        row[k + 'RecentMove'] = dlo > 0 ? 1 : dhi < 0 ? -1 : 0;
+        row[k + 'RecentVerdict'] = dlo > 0 ? 'up by more than noise' : dhi < 0 ? 'down by more than noise' : 'within noise';
+      }
+    }
+    // The other version of the three adjustable shares, for comparison.
+    for (const [k, [f, a]] of Object.entries(adj ? raw : adjusted)) {
+      const rate = (t) => f(t) / (f(t) + a(t));
+      row[k + 'Other'] = share(f(sj), a(sj));
+      row[k + 'OtherRankLabel'] = ordinal(league.filter((t) => rate(t) > rate(sj)).length + 1);
+    }
+    const xF = adj ? 'flurryScoreVenueAdjustedxGoalsFor' : 'xGoalsFor';
+    row.leagueXg60 = round((sum(league, (t) => t[xF]) * 3600) / sum(league, (t) => t.iceTime), 2);
+    const regulars = players.filter((p) => p.window === 'season' && p.toi5 >= regularMinutes && p.xgf != null).sort((a, b) => b.xgf - a.xgf);
+    row.regularMinutes = regularMinutes;
+    row.leaderName = regulars.length ? regulars[0].name : '';
+    row.leaderXgf = regulars.length ? regulars[0].xgf : null;
+    return [row];
+  };
   seasonCalc('summary', {
     title: 'Team 5-on-5 summary',
     description: "Sharks' season and last-10-game 5-on-5 shares, their rank among NHL teams, the league-average xG rate, and the top regular skater by xGF%. Expected goals and shot attempts follow the page's Adjusted/Raw switch (the other version is kept too). Each share has a 90% range from resampling the Sharks' games (2,000 draws, fixed seed), and the last-10 figure says whether it differs from the other games by more than that game-to-game noise.",
     inputs: ['league', 'leagueArchive', 'games', 'gamesArchive', 'players'],
-    fn: (leagueNow, leaguePast, gamesNow, gamesPast, players) => {
-      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
-      const adj = dash.params().xg === 'adj';
-      const allLeague = keep(leagueNow, leaguePast);
-      const games = keep(gamesNow, gamesPast);
-      const team = 'SJS';
-      const league = allLeague.filter((t) => t.situation === '5on5');
-      const lastN = 10;
-      const regularMinutes = 100;
-      const share = (f, a) => (f + a > 0 ? Math.round((1000 * f) / (f + a)) / 10 : null);
-      const round = (x, dp) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** dp) / 10 ** dp);
-      const ordinal = (n) => {
-        const s = ['th', 'st', 'nd', 'rd'];
-        const v = n % 100;
-        return n + (s[(v - 20) % 10] || s[v] || s[0]);
-      };
-      const sum = (rows, get) => rows.reduce((t, r) => t + get(r), 0);
-      const sj = league.find((t) => t.team === team);
-      if (!sj) return [];
-      const ev = games.filter((g) => g.situation === '5on5').sort((a, b) => a.gameDate.localeCompare(b.gameDate));
-      const recent = ev.slice(-lastN);
-      const rest = ev.slice(0, Math.max(0, ev.length - lastN));
-      const raw = {
-        xgf: [(t) => t.xGoalsFor, (t) => t.xGoalsAgainst],
-        cf: [(t) => t.shotAttemptsFor, (t) => t.shotAttemptsAgainst],
-        ff: [(t) => t.unblockedShotAttemptsFor, (t) => t.unblockedShotAttemptsAgainst],
-      };
-      const adjusted = {
-        xgf: [(t) => t.flurryScoreVenueAdjustedxGoalsFor, (t) => t.flurryScoreVenueAdjustedxGoalsAgainst],
-        cf: [(t) => t.scoreAdjustedShotsAttemptsFor, (t) => t.scoreAdjustedShotsAttemptsAgainst],
-        ff: [(t) => t.scoreAdjustedUnblockedShotAttemptsFor, (t) => t.scoreAdjustedUnblockedShotAttemptsAgainst],
-      };
-      const metrics = {
-        ...(adj ? adjusted : raw),
-        scf: [(t) => t.mediumDangerShotsFor + t.highDangerShotsFor, (t) => t.mediumDangerShotsAgainst + t.highDangerShotsAgainst],
-        gf: [(t) => t.goalsFor, (t) => t.goalsAgainst],
-      };
-      // Game bootstrap: resample games with replacement. Seeded, so the same data always gives the same range.
-      let seed = 20261209;
-      const rand = () => {
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-      const draws = 2000;
-      const resample = (list, f, a) => {
-        let F = 0;
-        let A = 0;
-        for (let i = 0; i < list.length; i++) { const g = list[Math.floor(rand() * list.length)]; F += f(g); A += a(g); }
-        return F + A > 0 ? (100 * F) / (F + A) : 50;
-      };
-      const q = (xs, p) => xs[Math.min(xs.length - 1, Math.max(0, Math.round(p * (xs.length - 1))))];
-      const range = (list, f, a) => {
-        const xs = Array.from({ length: draws }, () => resample(list, f, a)).sort((x, y) => x - y);
-        return [q(xs, 0.05), q(xs, 0.95)];
-      };
-      const row = {
-        gp: sj.games_played,
-        through: ev.length ? ev[ev.length - 1].gameDate : '',
-        recentGames: recent.length,
-        leagueTeams: league.length,
-        xgMode: adj ? 'adjusted' : 'raw',
-        xgOtherMode: adj ? 'raw' : 'adjusted',
-        // A data file built by an older refresh has no adjusted columns; the loader filled them from raw.
-        xgModeNote: adj && (sj.xgAdjMissing || ev.some((g) => g.xgAdjMissing))
-          ? "meant to be adjusted, but today's data files have no adjusted numbers, so they are raw"
-          : adj ? 'adjusted for flurries, score and venue' : 'raw, with no adjustments',
-        xgOtherModeLabel: adj ? 'Raw' : 'Adjusted',
-      };
-      for (const [k, [f, a]] of Object.entries(metrics)) {
-        const rate = (t) => f(t) / (f(t) + a(t));
-        const rank = league.filter((t) => rate(t) > rate(sj)).length + 1;
-        row[k] = share(f(sj), a(sj));
-        row[k + 'Rank'] = rank;
-        row[k + 'RankLabel'] = ordinal(rank);
-        row[k + 'Recent'] = share(sum(recent, f), sum(recent, a));
-        row[k + 'RecentDiff'] = row[k + 'Recent'] != null && row[k] != null ? round(row[k + 'Recent'] - row[k], 1) : null;
-        if (ev.length >= 5) {
-          const [lo, hi] = range(ev, f, a);
-          row[k + 'Lo'] = round(lo, 1);
-          row[k + 'Hi'] = round(hi, 1);
-        }
-        if (recent.length === lastN && rest.length >= 5) {
-          const diffs = Array.from({ length: draws }, () => resample(recent, f, a) - resample(rest, f, a)).sort((x, y) => x - y);
-          const [dlo, dhi] = [q(diffs, 0.05), q(diffs, 0.95)];
-          row[k + 'RecentNoise'] = dlo > 0 ? 'better than the other games by more than noise' : dhi < 0 ? 'worse than the other games by more than noise' : 'within game-to-game noise';
-          row[k + 'RecentMove'] = dlo > 0 ? 1 : dhi < 0 ? -1 : 0;
-          row[k + 'RecentVerdict'] = dlo > 0 ? 'up by more than noise' : dhi < 0 ? 'down by more than noise' : 'within noise';
-        }
-      }
-      // The other version of the three adjustable shares, for comparison.
-      for (const [k, [f, a]] of Object.entries(adj ? raw : adjusted)) {
-        const rate = (t) => f(t) / (f(t) + a(t));
-        row[k + 'Other'] = share(f(sj), a(sj));
-        row[k + 'OtherRankLabel'] = ordinal(league.filter((t) => rate(t) > rate(sj)).length + 1);
-      }
-      const xF = adj ? 'flurryScoreVenueAdjustedxGoalsFor' : 'xGoalsFor';
-      row.leagueXg60 = round((sum(league, (t) => t[xF]) * 3600) / sum(league, (t) => t.iceTime), 2);
-      const regulars = players.filter((p) => p.window === 'season' && p.toi5 >= regularMinutes && p.xgf != null).sort((a, b) => b.xgf - a.xgf);
-      row.regularMinutes = regularMinutes;
-      row.leaderName = regulars.length ? regulars[0].name : '';
-      row.leaderXgf = regulars.length ? regulars[0].xgf : null;
-      return [row];
-    },
+    fn: (leagueNow, leaguePast, gamesNow, gamesPast, players) => summaryOf(dash.params().xg === 'adj', dash.params().season, leagueNow, leaguePast, gamesNow, gamesPast, players),
   });
 
+  const trendOf = (adj, picked, gamesNow, gamesPast) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
+    const games = keep(gamesNow, gamesPast);
+    const span = 10;
+    const share = (f, a) => (f + a > 0 ? Math.round((1000 * f) / (f + a)) / 10 : null);
+    const XF = adj ? 'flurryScoreVenueAdjustedxGoalsFor' : 'xGoalsFor';
+    const XA = adj ? 'flurryScoreVenueAdjustedxGoalsAgainst' : 'xGoalsAgainst';
+    const OF = adj ? 'xGoalsFor' : 'flurryScoreVenueAdjustedxGoalsFor';
+    const OA = adj ? 'xGoalsAgainst' : 'flurryScoreVenueAdjustedxGoalsAgainst';
+    const CF = adj ? 'scoreAdjustedShotsAttemptsFor' : 'shotAttemptsFor';
+    const CA = adj ? 'scoreAdjustedShotsAttemptsAgainst' : 'shotAttemptsAgainst';
+    const FF = adj ? 'scoreAdjustedUnblockedShotAttemptsFor' : 'unblockedShotAttemptsFor';
+    const FA = adj ? 'scoreAdjustedUnblockedShotAttemptsAgainst' : 'unblockedShotAttemptsAgainst';
+    const ev = games.filter((g) => g.situation === '5on5').sort((a, b) => a.gameDate.localeCompare(b.gameDate));
+    const finals = new Map(games.filter((g) => g.situation === 'all').map((g) => [g.gameId, g]));
+    let seed = 20261209;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const band = (win) => {
+      if (win.length < 5) return [null, null];
+      const xs = [];
+      for (let d = 0; d < 2000; d++) {
+        let F = 0;
+        let A = 0;
+        for (let i = 0; i < win.length; i++) { const g = win[Math.floor(rand() * win.length)]; F += g[XF]; A += g[XA]; }
+        xs.push(F + A > 0 ? (100 * F) / (F + A) : 50);
+      }
+      xs.sort((a, b) => a - b);
+      return [Math.round(xs[100] * 10) / 10, Math.round(xs[1899] * 10) / 10];
+    };
+    return ev.map((g, i) => {
+      const win = ev.slice(Math.max(0, i - span + 1), i + 1);
+      const total = (k) => win.reduce((t, r) => t + r[k], 0);
+      const fin = finals.get(g.gameId);
+      const gf = fin ? fin.goalsFor : null;
+      const ga = fin ? fin.goalsAgainst : null;
+      const [lo, hi] = band(win);
+      return {
+        n: i + 1,
+        gameId: g.gameId,
+        date: g.gameDate,
+        opponent: g.opponent,
+        homeAway: g.homeAway,
+        goalsFor: gf,
+        goalsAgainst: ga,
+        result: gf == null ? '' : gf > ga ? 'W' : gf < ga ? 'L' : 'SO',
+        xgf: share(g[XF], g[XA]),
+        xgfOther: share(g[OF], g[OA]),
+        cf: share(g[CF], g[CA]),
+        xgfRoll: share(total(XF), total(XA)),
+        xgfRollOther: share(total(OF), total(OA)),
+        xgfRollLo: lo,
+        xgfRollHi: hi,
+        cfRoll: share(total(CF), total(CA)),
+        ffRoll: share(total(FF), total(FA)),
+        scfRoll: share(total('mediumDangerShotsFor') + total('highDangerShotsFor'), total('mediumDangerShotsAgainst') + total('highDangerShotsAgainst')),
+        gfRoll: share(total('goalsFor'), total('goalsAgainst')),
+        gd: gf == null ? null : gf - ga,
+      };
+    });
+  };
   seasonCalc('trend', {
     title: 'Game-by-game 5-on-5 shares',
     description: "Each game's 5-on-5 xGF% and Corsi %, 10-game rolling 5-on-5 shares with a 90% range for the rolling xGF% (from resampling the games in each 10-game window), the final score and goal differential. Expected goals and shot attempts follow the page's Adjusted/Raw switch.",
     inputs: ['games', 'gamesArchive'],
-    fn: (gamesNow, gamesPast) => {
-      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
-      const adj = dash.params().xg === 'adj';
-      const games = keep(gamesNow, gamesPast);
-      const span = 10;
-      const share = (f, a) => (f + a > 0 ? Math.round((1000 * f) / (f + a)) / 10 : null);
-      const XF = adj ? 'flurryScoreVenueAdjustedxGoalsFor' : 'xGoalsFor';
-      const XA = adj ? 'flurryScoreVenueAdjustedxGoalsAgainst' : 'xGoalsAgainst';
-      const OF = adj ? 'xGoalsFor' : 'flurryScoreVenueAdjustedxGoalsFor';
-      const OA = adj ? 'xGoalsAgainst' : 'flurryScoreVenueAdjustedxGoalsAgainst';
-      const CF = adj ? 'scoreAdjustedShotsAttemptsFor' : 'shotAttemptsFor';
-      const CA = adj ? 'scoreAdjustedShotsAttemptsAgainst' : 'shotAttemptsAgainst';
-      const FF = adj ? 'scoreAdjustedUnblockedShotAttemptsFor' : 'unblockedShotAttemptsFor';
-      const FA = adj ? 'scoreAdjustedUnblockedShotAttemptsAgainst' : 'unblockedShotAttemptsAgainst';
-      const ev = games.filter((g) => g.situation === '5on5').sort((a, b) => a.gameDate.localeCompare(b.gameDate));
-      const finals = new Map(games.filter((g) => g.situation === 'all').map((g) => [g.gameId, g]));
-      let seed = 20261209;
-      const rand = () => {
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-      const band = (win) => {
-        if (win.length < 5) return [null, null];
-        const xs = [];
-        for (let d = 0; d < 2000; d++) {
-          let F = 0;
-          let A = 0;
-          for (let i = 0; i < win.length; i++) { const g = win[Math.floor(rand() * win.length)]; F += g[XF]; A += g[XA]; }
-          xs.push(F + A > 0 ? (100 * F) / (F + A) : 50);
-        }
-        xs.sort((a, b) => a - b);
-        return [Math.round(xs[100] * 10) / 10, Math.round(xs[1899] * 10) / 10];
-      };
-      return ev.map((g, i) => {
-        const win = ev.slice(Math.max(0, i - span + 1), i + 1);
-        const total = (k) => win.reduce((t, r) => t + r[k], 0);
-        const fin = finals.get(g.gameId);
-        const gf = fin ? fin.goalsFor : null;
-        const ga = fin ? fin.goalsAgainst : null;
-        const [lo, hi] = band(win);
-        return {
-          n: i + 1,
-          gameId: g.gameId,
-          date: g.gameDate,
-          opponent: g.opponent,
-          homeAway: g.homeAway,
-          goalsFor: gf,
-          goalsAgainst: ga,
-          result: gf == null ? '' : gf > ga ? 'W' : gf < ga ? 'L' : 'SO',
-          xgf: share(g[XF], g[XA]),
-          xgfOther: share(g[OF], g[OA]),
-          cf: share(g[CF], g[CA]),
-          xgfRoll: share(total(XF), total(XA)),
-          xgfRollOther: share(total(OF), total(OA)),
-          xgfRollLo: lo,
-          xgfRollHi: hi,
-          cfRoll: share(total(CF), total(CA)),
-          ffRoll: share(total(FF), total(FA)),
-          scfRoll: share(total('mediumDangerShotsFor') + total('highDangerShotsFor'), total('mediumDangerShotsAgainst') + total('highDangerShotsAgainst')),
-          gfRoll: share(total('goalsFor'), total('goalsAgainst')),
-          gd: gf == null ? null : gf - ga,
-        };
-      });
-    },
+    fn: (gamesNow, gamesPast) => trendOf(dash.params().xg === 'adj', dash.params().season, gamesNow, gamesPast),
   });
 
   seasonCalc('units', {
@@ -772,37 +782,48 @@
     },
   });
 
+  const stTeamOf = (adj, picked, leagueNow, leaguePast, gamesNow) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
+    const league = keep(leagueNow, leaguePast);
+    const team = 'SJS';
+    const round = (x, dp) => Math.round(x * 10 ** dp) / 10 ** dp;
+    const ordinal = (n) => {
+      const s = ['th', 'st', 'nd', 'rd'];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    };
+    const rate = (t, k) => (t[k] * 3600) / t.iceTime;
+    const avg = (rows, k) => (rows.reduce((s, t) => s + t[k], 0) * 3600) / rows.reduce((s, t) => s + t.iceTime, 0);
+    const pp = league.filter((t) => t.situation === '5on4');
+    const pk = league.filter((t) => t.situation === '4on5');
+    const sjPP = pp.find((t) => t.team === team);
+    const sjPK = pk.find((t) => t.team === team);
+    if (!sjPP || !sjPK) return [];
+    // adj: MoneyPuck's flurry-, score- and venue-adjusted xG, where the league file has it (an older file's loader fills it from raw).
+    const XF = adj ? 'flurryScoreVenueAdjustedxGoalsFor' : 'xGoalsFor';
+    const XA = adj ? 'flurryScoreVenueAdjustedxGoalsAgainst' : 'xGoalsAgainst';
+    const ppRank = pp.filter((t) => rate(t, XF) > rate(sjPP, XF)).length + 1;
+    const pkRank = pk.filter((t) => rate(t, XA) < rate(sjPK, XA)).length + 1;
+    return [{
+      ppXgf60: round(rate(sjPP, XF), 2),
+      ppXgf60RankLabel: ordinal(ppRank),
+      ppXgf60Rank: ppRank,
+      ppXgf60Avg: round(avg(pp, XF), 2),
+      pkXga60: round(rate(sjPK, XA), 2),
+      pkXga60RankLabel: ordinal(pkRank),
+      pkXga60Rank: pkRank,
+      pkXga60Avg: round(avg(pk, XA), 2),
+      ppTeams: pp.length,
+      pkTeams: pk.length,
+      xgVersion: adj && !sjPP.xgAdjMissing && !sjPK.xgAdjMissing ? 'adjusted' : 'raw',
+    }];
+  };
   seasonCalc('stTeam', {
     title: 'Special teams expected goals',
     description: "The Sharks' power-play xGF/60 and penalty-kill xGA/60, their NHL rank, and the league averages.",
     inputs: ['league', 'leagueArchive', 'games'],
-    fn: (leagueNow, leaguePast, gamesNow) => {
-      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const keep = (now, past) => now.concat(past).filter((r) => r.season === season);
-      const league = keep(leagueNow, leaguePast);
-      const team = 'SJS';
-      const round = (x, dp) => Math.round(x * 10 ** dp) / 10 ** dp;
-      const ordinal = (n) => {
-        const s = ['th', 'st', 'nd', 'rd'];
-        const v = n % 100;
-        return n + (s[(v - 20) % 10] || s[v] || s[0]);
-      };
-      const rate = (t, k) => (t[k] * 3600) / t.iceTime;
-      const avg = (rows, k) => (rows.reduce((s, t) => s + t[k], 0) * 3600) / rows.reduce((s, t) => s + t.iceTime, 0);
-      const pp = league.filter((t) => t.situation === '5on4');
-      const pk = league.filter((t) => t.situation === '4on5');
-      const sjPP = pp.find((t) => t.team === team);
-      const sjPK = pk.find((t) => t.team === team);
-      if (!sjPP || !sjPK) return [];
-      return [{
-        ppXgf60: round(rate(sjPP, 'xGoalsFor'), 2),
-        ppXgf60RankLabel: ordinal(pp.filter((t) => rate(t, 'xGoalsFor') > rate(sjPP, 'xGoalsFor')).length + 1),
-        ppXgf60Avg: round(avg(pp, 'xGoalsFor'), 2),
-        pkXga60: round(rate(sjPK, 'xGoalsAgainst'), 2),
-        pkXga60RankLabel: ordinal(pk.filter((t) => rate(t, 'xGoalsAgainst') < rate(sjPK, 'xGoalsAgainst')).length + 1),
-        pkXga60Avg: round(avg(pk, 'xGoalsAgainst'), 2),
-      }];
-    },
+    fn: (leagueNow, leaguePast, gamesNow) => stTeamOf(false, dash.params().season, leagueNow, leaguePast, gamesNow),
   });
 
   seasonCalc('roles', {
@@ -958,26 +979,26 @@
     },
   });
 
+  const teamRatesOf = (adj, picked, leagueNow, leaguePast, gamesNow) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const league = leagueNow.concat(leaguePast).filter((r) => r.season === season);
+    const r60 = (n, t) => Math.round(((n * 3600) / t.iceTime) * 100) / 100;
+    return league.filter((t) => t.situation === '5on5').map((t) => ({
+      team: t.team,
+      xgf60: r60(adj ? t.flurryScoreVenueAdjustedxGoalsFor : t.xGoalsFor, t),
+      xga60: r60(adj ? t.flurryScoreVenueAdjustedxGoalsAgainst : t.xGoalsAgainst, t),
+      xgf60Other: r60(adj ? t.xGoalsFor : t.flurryScoreVenueAdjustedxGoalsFor, t),
+      xga60Other: r60(adj ? t.xGoalsAgainst : t.flurryScoreVenueAdjustedxGoalsAgainst, t),
+      gf60: r60(t.goalsFor, t),
+      ga60: r60(t.goalsAgainst, t),
+      sharks: t.team === 'SJS',
+    }));
+  };
   seasonCalc('teamRates', {
     title: 'NHL teams: chances for and against',
     description: "Each NHL team's 5-on-5 expected goals and actual goals, for and against, per 60 minutes. Expected goals follow the page's Adjusted/Raw switch (xgf60Other and xga60Other are the other version).",
     inputs: ['league', 'leagueArchive', 'games'],
-    fn: (leagueNow, leaguePast, gamesNow) => {
-      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const adj = dash.params().xg === 'adj';
-      const league = leagueNow.concat(leaguePast).filter((r) => r.season === season);
-      const r60 = (n, t) => Math.round(((n * 3600) / t.iceTime) * 100) / 100;
-      return league.filter((t) => t.situation === '5on5').map((t) => ({
-        team: t.team,
-        xgf60: r60(adj ? t.flurryScoreVenueAdjustedxGoalsFor : t.xGoalsFor, t),
-        xga60: r60(adj ? t.flurryScoreVenueAdjustedxGoalsAgainst : t.xGoalsAgainst, t),
-        xgf60Other: r60(adj ? t.xGoalsFor : t.flurryScoreVenueAdjustedxGoalsFor, t),
-        xga60Other: r60(adj ? t.xGoalsAgainst : t.flurryScoreVenueAdjustedxGoalsAgainst, t),
-        gf60: r60(t.goalsFor, t),
-        ga60: r60(t.goalsAgainst, t),
-        sharks: t.team === 'SJS',
-      }));
-    },
+    fn: (leagueNow, leaguePast, gamesNow) => teamRatesOf(dash.params().xg === 'adj', dash.params().season, leagueNow, leaguePast, gamesNow),
   });
 
   seasonCalc('goalieTrend', {
@@ -1054,42 +1075,118 @@
     },
   });
 
+  const pdoWatchOf = (picked, players, leagueNow, leaguePast, gamesNow) => {
+    const season = String(picked || '') || (gamesNow[0] ? gamesNow[0].season : '');
+    const league = leagueNow.concat(leaguePast).filter((r) => r.season === season);
+    const goals = league.reduce((t, r) => t + r.OnIce_F_goals, 0);
+    const shots = league.reduce((t, r) => t + r.OnIce_F_shotsOnGoal, 0);
+    if (!shots) return [];
+    const p = goals / shots; // league 5-on-5 shooting %; league save % is 1 - p, so league PDO is 1.000
+    const round = (x, dp) => Math.round(x * 10 ** dp) / 10 ** dp;
+    return players.filter((r) => r.window === 'season' && r.sogFor > 0 && r.sogAgainst > 0).map((r) => {
+      const sd = Math.sqrt((p * (1 - p)) / r.sogFor + (p * (1 - p)) / r.sogAgainst);
+      const lo = 1 - 1.645 * sd;
+      const hi = 1 + 1.645 * sd;
+      return {
+        rowId: r.rowId,
+        playerId: r.playerId,
+        name: r.name,
+        last: r.last,
+        pos: r.pos,
+        group: r.group,
+        toi5: r.toi5,
+        pdo: r.pdo,
+        lo: round(lo, 3),
+        hi: round(hi, 3),
+        shPct: round((100 * r.goalsFor) / r.sogFor, 1),
+        svPct: round(100 - (100 * r.goalsAgainst) / r.sogAgainst, 1),
+        leagueShPct: round(100 * p, 1),
+        goalsFor: r.goalsFor,
+        goalsAgainst: r.goalsAgainst,
+        goalsForAtAvg: round(r.sogFor * p, 1),
+        goalsAgainstAtAvg: round(r.sogAgainst * p, 1),
+        verdict: r.pdo > hi ? 'hot' : r.pdo < lo ? 'cold' : 'normal',
+      };
+    });
+  };
   seasonCalc('pdoWatch', {
     title: 'PDO regression watch',
     description: "Each Sharks skater's 5-on-5 on-ice PDO (shooting % plus save %) against the range pure luck would give an average player on the same number of shots: 1.000 plus or minus 1.645 standard deviations, treating each shot for and against as a coin flip at the league's 5-on-5 shooting %. Outside the range, expect it to drift back.",
     inputs: ['players', 'leagueSkaters', 'leagueSkatersArchive', 'games'],
-    fn: (players, leagueNow, leaguePast, gamesNow) => {
+    fn: (players, leagueNow, leaguePast, gamesNow) => pdoWatchOf(dash.params().season, players, leagueNow, leaguePast, gamesNow),
+  });
+
+  // ----- The Overview's twins: always Adjusted -----
+  // The Overview reads expected goals flurry-, score- and venue-adjusted, and shrinks small samples, whatever the
+  // Adjusted/Raw switch says: the switch sets the other tabs. Each twin runs the same code as the calc it is named
+  // after, with Adjusted fixed on; only the season comes from the page.
+  const OV = ' The Overview\'s copy: always Adjusted, whatever the Adjusted/Raw switch says.';
+  seasonCalc('ovPriors', {
+    title: 'Position averages used for shrinkage (Overview)',
+    description: `The NHL average for forwards and for defencemen, weighted by 5-on-5 minutes, of each stat the dashboard shrinks: the value a skater with no minutes yet is assumed to have.${OV}`,
+    inputs: ['leagueSkaters', 'leagueSkatersArchive', 'league', 'leagueArchive', 'games'],
+    fn: (skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => priorsOf(true, dash.params().season, skatersNow, skatersPast, leagueNow, leaguePast, gamesNow),
+  });
+  seasonCalc('ovPlayers', {
+    title: 'Skater metrics (Overview)',
+    description: `Each Sharks skater's 5-on-5 on-ice shares, relative xGF%, PDO and per-60 rates for the season and the team's last 10 games, six of them shrunk toward the NHL position average with a 90% range, and whether each last-10 change is bigger than game-to-game noise.${OV}`,
+    inputs: ['skaters', 'skatersArchive', 'skaterGames', 'skaterGamesArchive', 'games', 'gamesArchive', 'edge', 'edgeArchive', 'kValues', 'ovPriors'],
+    fn: (skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => playersOf(true, dash.params().season, skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors),
+  });
+  seasonCalc('ovSummary', {
+    title: 'Team 5-on-5 summary (Overview)',
+    description: `Sharks' season and last-10-game 5-on-5 shares, their rank among NHL teams and a 90% range from resampling the Sharks' games (2,000 draws, fixed seed), with whether the last 10 differ from the other games by more than game-to-game noise.${OV}`,
+    inputs: ['league', 'leagueArchive', 'games', 'gamesArchive', 'ovPlayers'],
+    fn: (leagueNow, leaguePast, gamesNow, gamesPast, players) => summaryOf(true, dash.params().season, leagueNow, leaguePast, gamesNow, gamesPast, players),
+  });
+  seasonCalc('ovTrend', {
+    title: 'Game-by-game 5-on-5 rates (Overview)',
+    description: `Each game's 5-on-5 xGF% and the 10-game rolling 5-on-5 xGF/60 and xGA/60 (expected goals over the window's 5-on-5 ice time), the season's NHL average of each, the final score and goal differential (all situations; MoneyPuck leaves shootout goals out).${OV}`,
+    inputs: ['games', 'gamesArchive', 'league', 'leagueArchive'],
+    fn: (gamesNow, gamesPast, leagueNow, leaguePast) => {
+      const rows = trendOf(true, dash.params().season, gamesNow, gamesPast);
+      if (!rows.length) return rows;
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
-      const league = leagueNow.concat(leaguePast).filter((r) => r.season === season);
-      const goals = league.reduce((t, r) => t + r.OnIce_F_goals, 0);
-      const shots = league.reduce((t, r) => t + r.OnIce_F_shotsOnGoal, 0);
-      if (!shots) return [];
-      const p = goals / shots; // league 5-on-5 shooting %; league save % is 1 - p, so league PDO is 1.000
-      const round = (x, dp) => Math.round(x * 10 ** dp) / 10 ** dp;
-      return players.filter((r) => r.window === 'season' && r.sogFor > 0 && r.sogAgainst > 0).map((r) => {
-        const sd = Math.sqrt((p * (1 - p)) / r.sogFor + (p * (1 - p)) / r.sogAgainst);
-        const lo = 1 - 1.645 * sd;
-        const hi = 1 + 1.645 * sd;
+      const ev = new Map(gamesNow.concat(gamesPast).filter((g) => g.season === season && g.situation === '5on5').map((g) => [g.gameId, g]));
+      const league = leagueNow.concat(leaguePast).filter((t) => t.season === season && t.situation === '5on5');
+      const per60 = (n, sec) => (sec > 0 ? Math.round(((n * 3600) / sec) * 100) / 100 : null);
+      const sum = (list, k) => list.reduce((t, r) => t + r[k], 0);
+      const leagueXgf60 = per60(sum(league, 'flurryScoreVenueAdjustedxGoalsFor'), sum(league, 'iceTime'));
+      const leagueXga60 = per60(sum(league, 'flurryScoreVenueAdjustedxGoalsAgainst'), sum(league, 'iceTime'));
+      const list = rows.map((r) => ev.get(r.gameId));
+      return rows.map((r, i) => {
+        const g = list[i];
+        const win = list.slice(Math.max(0, i - 9), i + 1).filter(Boolean);
         return {
-          rowId: r.rowId,
-          playerId: r.playerId,
-          name: r.name,
-          last: r.last,
-          pos: r.pos,
-          group: r.group,
-          toi5: r.toi5,
-          pdo: r.pdo,
-          lo: round(lo, 3),
-          hi: round(hi, 3),
-          shPct: round((100 * r.goalsFor) / r.sogFor, 1),
-          svPct: round(100 - (100 * r.goalsAgainst) / r.sogAgainst, 1),
-          leagueShPct: round(100 * p, 1),
-          goalsFor: r.goalsFor,
-          goalsAgainst: r.goalsAgainst,
-          goalsForAtAvg: round(r.sogFor * p, 1),
-          goalsAgainstAtAvg: round(r.sogAgainst * p, 1),
-          verdict: r.pdo > hi ? 'hot' : r.pdo < lo ? 'cold' : 'normal',
+          ...r,
+          xgf60: g ? per60(g.flurryScoreVenueAdjustedxGoalsFor, g.iceTime) : null,
+          xga60: g ? per60(g.flurryScoreVenueAdjustedxGoalsAgainst, g.iceTime) : null,
+          xgf60Roll: per60(sum(win, 'flurryScoreVenueAdjustedxGoalsFor'), sum(win, 'iceTime')),
+          xga60Roll: per60(sum(win, 'flurryScoreVenueAdjustedxGoalsAgainst'), sum(win, 'iceTime')),
+          rollGames: win.length,
+          leagueXgf60,
+          leagueXga60,
         };
       });
     },
   });
+  seasonCalc('ovTeamRates', {
+    title: 'NHL teams: chances for and against (Overview)',
+    description: `Each NHL team's 5-on-5 expected goals and actual goals, for and against, per 60 minutes (xgf60Other and xga60Other are the raw version).${OV}`,
+    inputs: ['league', 'leagueArchive', 'games'],
+    fn: (leagueNow, leaguePast, gamesNow) => teamRatesOf(true, dash.params().season, leagueNow, leaguePast, gamesNow),
+  });
+  seasonCalc('ovStTeam', {
+    title: 'Special teams expected goals (Overview)',
+    description: `The Sharks' power-play xGF/60 (5 on 4) and penalty-kill xGA/60 (4 on 5), flurry-, score- and venue-adjusted, their NHL rank, and the league averages.${OV}`,
+    inputs: ['league', 'leagueArchive', 'games'],
+    fn: (leagueNow, leaguePast, gamesNow) => stTeamOf(true, dash.params().season, leagueNow, leaguePast, gamesNow),
+  });
+  seasonCalc('ovPdoWatch', {
+    title: 'PDO regression watch (Overview)',
+    description: `Each Sharks skater's 5-on-5 on-ice PDO against the range pure luck would give an average player on the same number of shots: 1.000 plus or minus 1.645 standard deviations at the league's 5-on-5 shooting %.${OV}`,
+    inputs: ['ovPlayers', 'leagueSkaters', 'leagueSkatersArchive', 'games'],
+    fn: (players, leagueNow, leaguePast, gamesNow) => pdoWatchOf(dash.params().season, players, leagueNow, leaguePast, gamesNow),
+  });
+  // The seeded game bootstrap, for the Overview's own calcs (overview.js).
+  window.sjCalc = { bootstrap };
