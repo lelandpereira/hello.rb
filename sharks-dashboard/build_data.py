@@ -26,11 +26,13 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.request
 import zipfile
+from html.parser import HTMLParser
 
 TEAM = "SJS"
 BASE = "https://moneypuck.com/moneypuck/playerData"
@@ -220,6 +222,10 @@ SLOT = [(89, -3), (69, -22), (54, -22), (54, 22), (69, 22), (89, 3)]
 # Inner slot: from the posts out to the faceoff-dot line, widening to 11 ft either side of centre.
 INNER = [(89, -3), (69, -11), (69, 11), (89, 3)]
 SHIFT_URL = "https://api.nhle.com/stats/rest/en/shiftcharts?cayenneExp=gameId={gameId}"
+# For a game the shift-chart API has nothing for: the NHL's HTML time-on-ice report (TH = home team, TV = visitors),
+# and the game's roster from the play-by-play to turn sweater numbers into player ids.
+TOI_URL = "https://www.nhl.com/scores/htmlreports/{season}{next}/T{side}{game}.HTM"
+PBP_URL = "https://api-web.nhle.com/v1/gamecenter/{gameId}/play-by-play"
 
 
 def place(s):
@@ -351,6 +357,77 @@ def read_shifts(blob):
     return out
 
 
+class _Cells(HTMLParser):
+    """Every table cell's own text, in order, each with whether it is a player's heading."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.cells, self._open = [], []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "td":
+            self._open.append(("playerHeading" in (dict(attrs).get("class") or ""), []))
+
+    def handle_endtag(self, tag):
+        if tag == "td" and self._open:
+            heading, parts = self._open.pop()
+            text = " ".join("".join(parts).split())
+            if text:
+                self.cells.append((heading, text))
+
+    def handle_data(self, data):
+        if self._open:
+            self._open[-1][1].append(data)
+
+
+TOI_SPAN = re.compile(r"^(\d+):(\d\d) / \d+:\d\d$")  # "elapsed in the period / left in the period"
+
+
+def read_toi_report(text):
+    """{sweater number: [(start, end), ...]} in game seconds, from one team's NHL HTML time-on-ice report.
+    Each player's heading ("8 SURNAME, NAME") is followed by one row per shift: shift number, period,
+    start and end ("elapsed / game"), duration and events."""
+    parser = _Cells()
+    parser.feed(text)
+    cells, out, number = parser.cells, {}, None
+    for i, (heading, t) in enumerate(cells):
+        if heading:
+            m = re.match(r"^(\d+) ", t)
+            number = int(m.group(1)) if m else None
+            continue
+        if number is None or not t.isdigit() or i + 3 >= len(cells) or any(c[0] for c in cells[i + 1:i + 4]):
+            continue
+        per, start, end = (c[1] for c in cells[i + 1:i + 4])
+        a, b = TOI_SPAN.match(start), TOI_SPAN.match(end)
+        period = 4 if per == "OT" else int(per) if per.isdigit() else None
+        if not (a and b and period):
+            continue  # the per-period totals under each player have no "elapsed / game" times
+        base = (period - 1) * 1200
+        out.setdefault(number, []).append((base + int(a.group(1)) * 60 + int(a.group(2)),
+                                           base + int(b.group(1)) * 60 + int(b.group(2))))
+    if not out:
+        raise IOError("no shifts in the time-on-ice report")
+    return out
+
+
+def toi_report_shifts(game_id, season, goalie_ids):
+    """The Sharks skaters' shifts in one game, {playerId: [(start, end), ...]}, from the NHL's HTML time-on-ice
+    report, with sweater numbers turned into player ids from the game's roster in the NHL's play-by-play."""
+    pbp = download(PBP_URL.format(gameId=game_id), 60, json.loads)
+    home = pbp["homeTeam"]["abbrev"] == TEAM
+    team_id = pbp["homeTeam" if home else "awayTeam"]["id"]
+    roster = {r["sweaterNumber"]: (str(r["playerId"]), r.get("positionCode"))
+              for r in pbp["rosterSpots"] if r["teamId"] == team_id}
+    time.sleep(0.5)
+    url = TOI_URL.format(season=season, next=int(season) + 1, side="H" if home else "V", game=game_id[4:])
+    by_number = download(url, 60, read_toi_report)
+    unknown = sorted(n for n in by_number if n not in roster)
+    if unknown:
+        raise IOError(f"sweater numbers not on the game's roster: {unknown}")
+    return {roster[n][0]: spans for n, spans in by_number.items()
+            if roster[n][1] != "G" and roster[n][0] not in goalie_ids}
+
+
 def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, league_skaters):
     """The shot-map datasets for one season, and the checks to report."""
     regular = [s for s in shots if s["isPlayoffGame"] != "1"]
@@ -438,9 +515,10 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, leag
                 row["toi" + st.upper()] = num(r["iceTime"])
     game_rows.sort(key=lambda g: g["gameDate"])
 
-    # The Sharks' own shots, with the Sharks skaters on the ice at 5-on-5 from the NHL shift charts.
+    # The Sharks' own shots, with the Sharks skaters on the ice at 5-on-5 from the NHL shift charts. Every run
+    # asks again for every game, so a game the NHL had not published yet fills in once it does.
     sj = [s for s in regular if TEAM in (s["homeTeamCode"], s["awayTeamCode"])]
-    shifts = {}
+    shifts, from_report = {}, []
     for g in game_rows:
         try:
             chart = download(SHIFT_URL.format(gameId=g["gameId"]), 60, read_shifts)
@@ -449,8 +527,16 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, leag
                 shifts[g["gameId"]] = mine
         except Exception as e:
             print(f"{season}: no shift chart for game {g['gameId']}: {e}")
-        g["shifts"] = 1 if g["gameId"] in shifts else 0
         time.sleep(0.5)  # be gentle with the NHL's API
+        if g["gameId"] not in shifts:
+            # The same shifts are in the NHL's HTML time-on-ice report for the game.
+            try:
+                shifts[g["gameId"]] = toi_report_shifts(g["gameId"], season, goalie_ids)
+                from_report.append(g["gameId"])
+            except Exception as e:
+                print(f"{season}: no time-on-ice report for game {g['gameId']}: {e}")
+            time.sleep(1)
+        g["shifts"] = 1 if g["gameId"] in shifts else 0
     shot_rows, counts = [], {}
     for s in sorted(sj, key=lambda s: (s["game_id"], int(s["time"]))):
         mine = s["teamCode"] == TEAM
@@ -513,6 +599,8 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, leag
     n5 = sum(counts.values())
     covered = sum(g["shifts"] for g in game_rows)
     checks.append(f"{season}: NHL shift charts for {covered} of the Sharks' {len(game_rows)} games"
+                  + (f" ({len(from_report)} from the HTML time-on-ice reports, as the shift-chart API has none: "
+                     f"{', '.join(from_report)})" if from_report else "")
                   + (f"; none for {', '.join(g['gameId'] for g in game_rows if not g['shifts'])}"
                      if covered < len(game_rows) else ""))
     if n5:
@@ -853,7 +941,11 @@ INPUTS = {
     "goalieGames": f"{BASE}/careers/gameByGame/regular/goalies/<playerId>.csv",
     "shots": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
              "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' games only, joined to "
-             + SHIFT_URL.replace("{gameId}", "<gameId>") + " for the Sharks skaters on the ice at 5-on-5",
+             + SHIFT_URL.replace("{gameId}", "<gameId>") + " for the Sharks skaters on the ice at 5-on-5 (for a game "
+             "it has none for, the NHL's HTML time-on-ice report, "
+             + TOI_URL.replace("{season}{next}", "<season><season+1>").replace("{side}", "<H|V>")
+             .replace("{game}", "<game>") + ", with sweater numbers matched to player ids in "
+             + PBP_URL.replace("{gameId}", "<gameId>") + ")",
     "shotGrid": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
                 "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), every regular-season "
                 f"unblocked attempt, per 60 of team time from {BASE}/seasonSummary/<season>/regular/teams.csv",

@@ -23,8 +23,13 @@ seasons from the peter-tanner.com mirror): the Sharks' shots with who was on the
 league-wide grid of every unblocked attempt per 60 of team time, the maps' NHL baseline (`shotGrid`), every team's shots by zone and by class (`shotTeams`), each
 game's 5-on-5 attempts and expected goals by class (`shotGames`) and each Sharks skater's own
 shots by class (`shotSkaters`). Who was on the ice comes from the NHL's shift charts on
-`api.nhle.com`; the NHL publishes none for some games, and those games are left out of the on-ice
-files. Each shot's class (rebound, rush, off a faceoff, other in-zone) is set in `shot_class`.
+`api.nhle.com`. For a game that API has nothing for, the build reads the team's HTML time-on-ice
+report on `www.nhl.com` instead (`/scores/htmlreports/<season>/TH` or `TV` + game number, for home
+or visitors) and turns sweater numbers into player ids with the game's roster from the
+play-by-play on `api-web.nhle.com`; where both exist they give the same shifts. Every run asks
+again for every game, and a game neither source covers is left out of the on-ice files. The
+`Checks` note on the shot files counts the games covered and names those that came from the
+reports. Each shot's class (rebound, rush, off a faceoff, other in-zone) is set in `shot_class`.
 
 Also from the NHL: the official team summary (record, power play, penalty kill, faceoffs) from
 `api.nhle.com`, and from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and
