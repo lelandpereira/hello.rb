@@ -29,9 +29,19 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 TEAM = "SJS"
 BASE = "https://moneypuck.com/moneypuck/playerData"
+
+# MoneyPuck's adjusted counts, which the dashboard shows by default (its Adjusted/Raw switch picks):
+# expected goals adjusted for flurries (rebound chains count once), score state and venue, and shot
+# attempts adjusted for score and venue.
+ON_ICE_ADJUSTED = [
+    "OnIce_F_flurryScoreVenueAdjustedxGoals", "OnIce_A_flurryScoreVenueAdjustedxGoals",
+    "OnIce_F_scoreAdjustedShotsAttempts", "OnIce_A_scoreAdjustedShotsAttempts",
+    "OnIce_F_scoreAdjustedUnblockedShotAttempts", "OnIce_A_scoreAdjustedUnblockedShotAttempts",
+]
 
 SKATER_COLS = [
     "games_played", "icetime", "gameScore",
@@ -46,6 +56,7 @@ SKATER_COLS = [
     "OnIce_F_highDangerShots", "OnIce_A_highDangerShots",
     "OffIce_F_xGoals", "OffIce_A_xGoals",
     "OffIce_F_shotAttempts", "OffIce_A_shotAttempts",
+    *ON_ICE_ADJUSTED,
     "I_F_oZoneShiftStarts", "I_F_dZoneShiftStarts",
     "penalties", "penaltiesDrawn",
     "faceoffsWon", "faceoffsLost", "I_F_hits", "I_F_takeaways", "I_F_giveaways",
@@ -67,6 +78,9 @@ TEAM_COLS = [
     "unblockedShotAttemptsFor", "unblockedShotAttemptsAgainst",
     "mediumDangerShotsFor", "mediumDangerShotsAgainst",
     "highDangerShotsFor", "highDangerShotsAgainst",
+    "flurryScoreVenueAdjustedxGoalsFor", "flurryScoreVenueAdjustedxGoalsAgainst",
+    "scoreAdjustedShotsAttemptsFor", "scoreAdjustedShotsAttemptsAgainst",
+    "scoreAdjustedUnblockedShotAttemptsFor", "scoreAdjustedUnblockedShotAttemptsAgainst",
 ]
 
 
@@ -81,17 +95,19 @@ GAME_COLS = [
     "OnIce_F_mediumDangerShots", "OnIce_A_mediumDangerShots",
     "OnIce_F_highDangerShots", "OnIce_A_highDangerShots",
     "OffIce_F_xGoals", "OffIce_A_xGoals",
+    *ON_ICE_ADJUSTED,
     "gameScore",  # whole-game Game Score (Dom Luszczyszyn's formula); the same on every situation row
 ]
 
 
-def download(url, timeout, check, tries=4):
-    """GET url and return check(text); retry when the transfer fails or check finds it cut short."""
+def download(url, timeout, check, tries=4, raw=False):
+    """GET url and return check(text) (check(bytes) if raw); retry when the transfer fails or check finds it cut short."""
     for attempt in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return check(resp.read().decode("utf-8"))
+                body = resp.read()
+                return check(body if raw else body.decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 404:  # nothing there (e.g. a skater with no EDGE data): no point retrying
                 raise
@@ -120,6 +136,62 @@ def fetch(url):
 
 def fetch_json(url):
     return download(url, 60, json.loads)
+
+
+# MoneyPuck's shot-by-shot file: every unblocked shot attempt (shot on goal, miss or goal) of the
+# season, with its expected-goal value. The current and last season are on moneypuck.com; older
+# seasons are zipped on MoneyPuck's download mirror.
+SHOT_COLS = [
+    "shotID", "game_id", "season", "isPlayoffGame", "teamCode", "homeTeamCode", "awayTeamCode", "isHomeTeam",
+    "event", "xGoal", "goalieIdForShot", "homeSkatersOnIce", "awaySkatersOnIce", "homeEmptyNet", "awayEmptyNet",
+]
+
+
+def shots_url(season):
+    if int(season) >= 2025:
+        return f"{BASE}/shots/shots_{season}.csv"
+    return f"https://peter-tanner.com/moneypuck/downloads/shots_{season}.zip"
+
+
+def read_shots(blob):
+    """The shot file's rows (only SHOT_COLS), from its CSV or zipped CSV bytes; refuses a cut-off file."""
+    if blob[:2] == b"PK":
+        z = zipfile.ZipFile(io.BytesIO(blob))
+        blob = z.read([n for n in z.namelist() if n.endswith(".csv")][0])
+    text = blob.decode("utf-8")
+    if not text.endswith("\n"):
+        raise IOError("shot file cut off mid-line")
+    reader = csv.reader(io.StringIO(text))
+    header = next(reader)
+    missing = [c for c in SHOT_COLS if c not in header]
+    if missing:
+        raise SystemExit(f"MoneyPuck shot columns missing: {missing}")
+    idx = [header.index(c) for c in SHOT_COLS]
+    rows = []
+    for r in reader:
+        if len(r) != len(header):
+            raise IOError("shot file has a short row")
+        rows.append({c: r[i] for c, i in zip(SHOT_COLS, idx)})
+    return rows
+
+
+def is5v5(s):
+    return s["homeSkatersOnIce"] == "5" and s["awaySkatersOnIce"] == "5"
+
+
+def goalie_variance(shots):
+    """Per goalie: the variance of goals allowed if every unblocked shot they faced went in with
+    probability equal to its expected-goal value, sum of xG * (1 - xG). GSAx's luck band is
+    +/- 1.645 * sqrt(this)."""
+    var = {}
+    for s in shots:
+        if s["isPlayoffGame"] == "1" or not s["goalieIdForShot"] or s["goalieIdForShot"] == "0":
+            continue
+        gid = str(int(float(s["goalieIdForShot"])))
+        p = float(s["xGoal"])
+        for sit in ("all", "5on5") if is5v5(s) else ("all",):
+            var[(gid, sit)] = var.get((gid, sit), 0.0) + p * (1 - p)
+    return var
 
 
 def strength(zone_time, code="es"):
@@ -211,9 +283,12 @@ def build_season(season, logs):
         for r in src["skaters"]
         if r["team"] == TEAM and r["situation"] in SITUATIONS
     ]
+    shots = download(shots_url(season), 600, read_shots, raw=True)
+    variance = goalie_variance(shots)
     goalies = [
         {"playerId": r["playerId"], "name": r["name"],
-         "situation": r["situation"], **pick(r, GOALIE_COLS)}
+         "situation": r["situation"], **pick(r, GOALIE_COLS),
+         "xgVar": round(variance.get((r["playerId"], r["situation"]), 0.0), 3)}
         for r in src["goalies"]
         if r["team"] == TEAM and r["situation"] in ("5on5", "all")
     ]
@@ -311,7 +386,9 @@ EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{s
 EDGE_TEAM_URL = "https://api-web.nhle.com/v1/edge/team-zone-time-details/{teamId}/{season_id}/2"
 INPUTS = {
     "skaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
-    "goalies": f"{BASE}/seasonSummary/<season>/regular/goalies.csv",
+    "goalies": f"{BASE}/seasonSummary/<season>/regular/goalies.csv and the season's shot file, "
+               f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
+               "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), for each goalie's xgVar",
     "games": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv",
     "league": f"{BASE}/seasonSummary/<season>/regular/teams.csv",
     "lines": f"{BASE}/seasonSummary/<season>/regular/lines.csv",
