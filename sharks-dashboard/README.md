@@ -14,7 +14,9 @@ python3 sharks-dashboard/build_data.py OUT_DIR 2021 2022 2023 2024 2025 --suffix
 
 The first builds the season under way (MoneyPuck labels seasons by their start year, so 2026 is
 2026-27); the daily refresh runs this. The second builds the past seasons the dashboard's season
-selector offers, into files ending in `Archive`, once.
+selector offers, into files ending in `Archive`, once. The dashboard downloads the `Archive` files
+only once a past season is picked. Its list of past seasons comes from `goaliesArchive` alone (the
+smallest of them), so build every `Archive` file for the same seasons.
 
 Downloads ask for gzip, which makes MoneyPuck's CSVs about six times smaller on the wire. The rows of
 files whose sources list players or teams in no fixed order are sorted (`ROW_ORDER`), and only the
