@@ -22,6 +22,7 @@ which the dashboard turns back into rows.
 
 import csv
 import datetime
+import gzip
 import io
 import json
 import math
@@ -107,9 +108,13 @@ def download(url, timeout, check, tries=4, raw=False):
     """GET url and return check(text) (check(bytes) if raw); retry when the transfer fails or check finds it cut short."""
     for attempt in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)"})
+            # Asking for gzip makes MoneyPuck's CSVs about six times smaller on the wire.
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sharks-dashboard)",
+                                                       "Accept-Encoding": "gzip"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 body = resp.read()
+                if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+                    body = gzip.decompress(body)  # a cut-off transfer fails here and is retried
                 return check(body if raw else body.decode("utf-8"))
         except urllib.error.HTTPError as e:
             if e.code == 404:  # nothing there (e.g. a skater with no EDGE data): no point retrying
@@ -911,6 +916,11 @@ def build_season(season, logs):
     }
     if logs.get("wantDev"):  # the current season only: past seasons are in build_dev.py's fixed history
         out["devNow"] = dev_season_rows(src["skaters"], logs)
+    # MoneyPuck's and the NHL's files list players and teams in no fixed order, so put these rows in one:
+    # a file whose numbers did not change then comes out byte for byte the same, and the refresh can skip it.
+    for name, key in ROW_ORDER.items():
+        if name in out:
+            out[name].sort(key=lambda r: tuple(str(r[k]) for k in key))
     for rows in out.values():
         for row in rows:
             row["season"] = season
@@ -920,6 +930,11 @@ def build_season(season, logs):
     return out, through, checks
 
 
+ROW_ORDER = {
+    "skaters": ("playerId", "situation"), "goalies": ("playerId", "situation"), "league": ("team", "situation"),
+    "lines": ("lineId",), "leagueSkaters": ("playerId",), "nhlTeams": ("teamId",), "edge": ("playerId",),
+    "devNow": ("playerId",),
+}
 NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
 EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
 EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{season_id}/2"
@@ -986,7 +1001,8 @@ def main():
 
     # Compact JSON: column names once, then one list of values per row.
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
-    # When these files were made, in UTC; the dashboard shows it as "Updated".
+    # When these files were made, in UTC; the dashboard shows it as "Updated". Only the games file carries it,
+    # so that the others stay byte for byte the same while their numbers do.
     built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     os.makedirs(out_dir, exist_ok=True)
     for name, rows in combined.items():
@@ -1000,8 +1016,9 @@ def main():
             {"label": "Input", "value": INPUTS[name]},
             {"label": "Seasons", "value": ", ".join(seasons)},
             {"label": "Games through", "value": "; ".join(throughs)},
-            {"label": "Built", "value": built},
         ]
+        if name == "games":
+            meta.append({"label": "Built", "value": built})
         if name.startswith("shot"):
             meta.append({"label": "Shot-map settings", "value": (
                 f"Gaussian kernel sigma {SIGMA:g} ft on a {CELL} ft grid, x {GRID_X[0]} to {GRID_X[1]} ft, "

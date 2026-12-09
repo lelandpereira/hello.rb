@@ -16,6 +16,11 @@ The first builds the season under way (MoneyPuck labels seasons by their start y
 2026-27); the daily refresh runs this. The second builds the past seasons the dashboard's season
 selector offers, into files ending in `Archive`, once.
 
+Downloads ask for gzip, which makes MoneyPuck's CSVs about six times smaller on the wire. The rows of
+files whose sources list players or teams in no fixed order are sorted (`ROW_ORDER`), and only the
+`games` file carries the build time (`Built`, which the dashboard shows as "Updated"), so a file whose
+numbers did not change comes out byte for byte the same and the daily refresh can skip uploading it.
+
 From [MoneyPuck](https://moneypuck.com/data.htm): skaters, goalies, the team game log, all 32 teams
 at 5-on-5 (for league ranks), lines and pairings, every NHL skater at 5-on-5 (for league
 percentiles) and each Sharks skater's and goalie's game log. From MoneyPuck's shot file (past
