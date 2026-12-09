@@ -5,6 +5,28 @@ a list of values per row), which the dashboard turns back into rows. The scripts
 every percentage, rate, index, percentile and shrunk estimate is worked out on the dashboard itself,
 so each number there traces back to the source's own counts. Data: MoneyPuck.com.
 
+## Where everything lives
+
+- **The dashboard**: https://claude.ai/artifact/4aLUep1TV94d9jt84sPyHs, made from the "Data" dashboard
+  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `sj.css`) and a note
+  for each data file (what it is, where it comes from, how often it changes) live in the artifact, not
+  in this repo.
+- **The data files**: 34, uploaded to the artifact. Each one carries, in its own notes, the script
+  that built it, its inputs, its seasons and when it was built.
+  - Rebuilt every morning by the daily refresh (16): `skaters`, `goalies`, `games`, `league`, `lines`,
+    `leagueSkaters`, `skaterGames`, `goalieGames`, `nhlTeams`, `edge`, `shots`, `shotGrid`,
+    `shotTeams`, `shotGames`, `shotSkaters` and `devNow`, all from `build_data.py`.
+  - Built once (17): the first 15 of those again with `Archive` on the end, for 2021-22 through
+    2025-26 (`build_data.py`), and `devHistory` and `devPlayers` (`build_dev.py`).
+  - Refit by hand (1): `kValues` (`fit_k.py`).
+- **The daily refresh**: a scheduled task, "Sharks dashboard daily refresh", at 6:59 AM Eastern. It
+  runs `build_data.py` from a commit of the `claude/sharks-shots-dev` branch that its prompt names,
+  uploads only the files whose bytes changed, points their notes at the new uploads and deletes the
+  old ones. It touches nothing else. After changing `build_data.py`, point the task at the new
+  commit, or it keeps running the old script.
+- **Credit**: MoneyPuck's data is free for non-commercial use as long as it is credited, so every
+  view built on it shows "Data: MoneyPuck.com".
+
 ## build_data.py: the season files
 
 ```bash
