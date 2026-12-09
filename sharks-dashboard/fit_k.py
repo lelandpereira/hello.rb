@@ -41,6 +41,8 @@ COLS = [
     "OnIce_F_scoreAdjustedUnblockedShotAttempts", "OnIce_A_scoreAdjustedUnblockedShotAttempts",
     "OnIce_F_mediumDangerShots", "OnIce_F_highDangerShots", "OnIce_A_mediumDangerShots",
     "OnIce_A_highDangerShots", "OnIce_F_goals", "OnIce_A_goals", "I_F_mediumDangerShots", "I_F_highDangerShots",
+    # For the Development tab: 5-on-5 primary points, and all-situation points per all-situation minute.
+    "I_F_goals", "I_F_primaryAssists",
 ]
 MIN_HALF = 30.0  # minutes of 5-on-5 in each half for a player-season to count
 
@@ -55,16 +57,19 @@ def read(path):
 
 def halves(df):
     df = df[df.gameId.astype(str).str[4:6] == "02"]
-    # Game Score is an all-situations number: carry each game's onto its 5-on-5 row.
-    gs = df[df.situation == "all"].set_index(["playerId", "gameId"])["gameScore"]
+    # Game Score, all-situation points and all-situation minutes: carry each game's onto its 5-on-5 row.
+    every = df[df.situation == "all"].set_index(["playerId", "gameId"])
     df = df[df.situation == "5on5"].copy()
-    df["gameScore"] = gs.reindex(pd.MultiIndex.from_frame(df[["playerId", "gameId"]])).to_numpy()
+    at = pd.MultiIndex.from_frame(df[["playerId", "gameId"]])
+    df["gameScore"] = every["gameScore"].reindex(at).to_numpy()
+    df["ptsAll"] = every["I_F_points"].reindex(at).to_numpy()
+    df["minAll"] = every["icetime"].reindex(at).to_numpy() / 60.0
     df["gp"] = 1.0
     df["pos"] = np.where(df.position == "D", "D", "F")
     df = df.sort_values(["season", "playerId", "gameId"])
     df["half"] = df.groupby(["season", "playerId"]).cumcount() % 2
     df["min"] = df.icetime / 60.0
-    keep = ["min", "gp"] + [c for c in COLS if c not in ("playerId", "gameId", "season", "position", "situation", "icetime")]
+    keep = ["min", "gp", "ptsAll", "minAll"] + [c for c in COLS if c not in ("playerId", "gameId", "season", "position", "situation", "icetime")]
     g = df.groupby(["season", "playerId", "pos", "half"])[keep].sum().reset_index()
     a = g[g.half == 0].drop(columns="half").set_index(["season", "playerId", "pos"])
     b = g[g.half == 1].drop(columns="half").set_index(["season", "playerId", "pos"])
@@ -95,6 +100,8 @@ def metrics(h):
     out[("gf", "")] = 100 * h.OnIce_F_goals / (h.OnIce_F_goals + h.OnIce_A_goals)
     out[("isc60", "")] = 60 * (h.I_F_mediumDangerShots + h.I_F_highDangerShots) / m
     out[("gsgp", "")] = h.gameScore / h.gp
+    out[("pp60", "")] = 60 * (h.I_F_goals + h.I_F_primaryAssists) / m
+    out[("p60all", "")] = 60 * h.ptsAll / h.minAll
     return out
 
 
@@ -130,12 +137,12 @@ def main():
         for pos in ("F", "D"):
             sel = a.index.get_level_values("pos") == pos
             x1, x2 = ma[(metric, mode)][sel], mb[(metric, mode)][sel]
-            unit = "gp" if metric == "gsgp" else "min"
+            unit = {"gsgp": "gp", "p60all": "minAll"}.get(metric, "min")
             m1, m2 = a[unit][sel], b[unit][sel]
             season = pd.Series(a.index.get_level_values("season")[sel], index=x1.index)
             good = np.isfinite(x1) & np.isfinite(x2)
             tau2, sigma2, k, k_bins, pts = fit(x1[good], x2[good], m1[good], m2[good], season[good])
-            rows.append([metric, mode, pos, "games" if unit == "gp" else "minutes", round(k, 1), round(k_bins, 1), round(tau2, 5), round(sigma2, 4),
+            rows.append([metric, mode, pos, {"gp": "games", "minAll": "minutes, all situations"}.get(unit, "minutes"), round(k, 1), round(k_bins, 1), round(tau2, 5), round(sigma2, 4),
                          int(good.sum()), round(500 / (500 + k), 3),
                          " ".join(f"{m:.0f}:{r:.2f}" for m, r, _ in pts)])
             print(metric, mode or "-", pos, "k", round(k), "k_bins", round(k_bins), "r@500", round(500 / (500 + k), 2))

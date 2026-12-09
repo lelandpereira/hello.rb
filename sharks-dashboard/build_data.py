@@ -637,6 +637,63 @@ def pick(row, cols):
     return {c: num(row[c]) for c in cols}
 
 
+# ----- Development tab: each skater's season counts -----
+# The same counts for every season: build_dev.py writes the fixed history (2008-09 on) with dev_counts below,
+# and this script writes the current season's (devNow) each morning. The page turns them into rates,
+# era indexes, percentiles and comparables in its calcs.
+DEV_LANDING_URL = "https://api-web.nhle.com/v1/player/{playerId}/landing"
+
+
+def dev_counts(five, every):
+    """One skater-season's counts from MoneyPuck's 5on5 and all-situation rows (dicts of strings or numbers)."""
+    f = lambda r, c: float(r.get(c) or 0)
+    return {
+        "gp": int(f(every, "games_played")),
+        "t5": round(f(five, "icetime") / 60, 1),       # 5-on-5 minutes
+        "tA": round(f(every, "icetime") / 60, 1),      # all-situation minutes
+        "p1": int(f(five, "I_F_goals") + f(five, "I_F_primaryAssists")),  # 5-on-5 primary points
+        "pA": int(f(every, "I_F_points")),             # all-situation points
+        "ix": round(f(five, "I_F_xGoals"), 2),         # 5-on-5 individual expected goals
+        "xf": round(f(five, "OnIce_F_flurryScoreVenueAdjustedxGoals"), 2),  # 5-on-5 on-ice xG, adjusted
+        "xa": round(f(five, "OnIce_A_flurryScoreVenueAdjustedxGoals"), 2),
+        "rf": round(f(five, "OnIce_F_xGoals"), 2),     # 5-on-5 on-ice xG, raw (for relative xGF%)
+        "ra": round(f(five, "OnIce_A_xGoals"), 2),
+        "of": round(f(five, "OffIce_F_xGoals"), 1),    # 5-on-5 off-ice xG, raw
+        "oa": round(f(five, "OffIce_A_xGoals"), 1),
+        "gs": round(f(every, "gameScore"), 1),         # Game Score, season total
+    }
+
+
+def dev_season_rows(skater_rows, logs):
+    """Every NHL skater this season with 5-on-5 and all-situation rows: name, team, position, birth date, counts.
+    Birth dates come from MoneyPuck's player lookup, then the NHL's player page for anyone it lacks."""
+    if "bios" not in logs:
+        logs["bios"] = {r["playerId"]: r for r in fetch(f"{BASE}/playerBios/allPlayersLookup.csv")}
+    parts = {}
+    for r in skater_rows:
+        if r["situation"] in ("5on5", "all"):
+            parts.setdefault(r["playerId"], {})[r["situation"]] = r
+    out, asked = [], 0
+    for pid, sit in parts.items():
+        if "5on5" not in sit or "all" not in sit:
+            continue
+        every = sit["all"]
+        birth = (logs["bios"].get(pid) or {}).get("birthDate") or ""
+        if not birth and asked < 40:
+            asked += 1
+            try:
+                birth = fetch_json(DEV_LANDING_URL.format(playerId=pid)).get("birthDate") or ""
+            except Exception as e:
+                print(f"no NHL player page for {every['name']}: {e}")
+            time.sleep(0.5)  # be gentle with the NHL's API
+        out.append({"playerId": pid, "name": every["name"], "team": every["team"], "position": every["position"],
+                    "birthDate": birth, **dev_counts(sit["5on5"], every)})
+    missing = sum(1 for r in out if not r["birthDate"])
+    if missing:
+        print(f"devNow: {missing} skaters without a birth date")
+    return out
+
+
 def iso(date):  # 20261128 -> 2026-11-28
     return f"{date[:4]}-{date[4:6]}-{date[6:]}"
 
@@ -764,6 +821,8 @@ def build_season(season, logs):
         "leagueSkaters": league_skaters, "skaterGames": skater_games, "nhlTeams": nhl_teams,
         "edge": edge, "goalieGames": goalie_games, **shot_sets,
     }
+    if logs.get("wantDev"):  # the current season only: past seasons are in build_dev.py's fixed history
+        out["devNow"] = dev_season_rows(src["skaters"], logs)
     for rows in out.values():
         for row in rows:
             row["season"] = season
@@ -804,6 +863,9 @@ INPUTS = {
     "shotGames": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv, with each game's 5-on-5 attempts and xG "
                  f"by class from {BASE}/shots/shots_<season>.csv (seasons before 2025: "
                  "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip)",
+    "devNow": f"{BASE}/seasonSummary/<season>/regular/skaters.csv (5on5 and all rows) with birth dates from "
+              f"{BASE}/playerBios/allPlayersLookup.csv, or "
+              + DEV_LANDING_URL.replace("{playerId}", "<playerId>") + " for a skater the lookup lacks",
     "shotSkaters": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
                    "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' own shots, "
                    f"with 5-on-5 time from {BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
@@ -821,7 +883,7 @@ def main():
     today = datetime.date.today()
     seasons = args[1:] or [str(today.year if today.month >= 9 else today.year - 1)]
 
-    logs, combined, throughs, checks = {}, {}, [], []
+    logs, combined, throughs, checks = {"wantDev": not suffix}, {}, [], []
     for season in seasons:
         rows, through, season_checks = build_season(season, logs)
         throughs.append(f"{season}: {through}")
