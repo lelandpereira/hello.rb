@@ -939,6 +939,55 @@ NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={
 EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
 EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{season_id}/2"
 EDGE_TEAM_URL = "https://api-web.nhle.com/v1/edge/team-zone-time-details/{teamId}/{season_id}/2"
+STANDINGS_URL = "https://api-web.nhle.com/v1/standings/now"
+SCHEDULE_URL = "https://api-web.nhle.com/v1/club-schedule-season/{team}/{season_id}"
+
+
+def build_standings(season_id):
+    """Today's NHL standings, one row per team: what the playoff line needs (conference, division, points,
+    games played and the NHL's own conference, division and wild-card order, tie-breakers applied)."""
+    data = fetch_json(STANDINGS_URL)
+    rows = []
+    for t in data.get("standings", []):
+        rows.append({
+            "date": t.get("date"), "seasonId": t.get("seasonId"),
+            "team": t["teamAbbrev"]["default"], "teamName": t["teamName"]["default"],
+            "conference": t.get("conferenceName"), "division": t.get("divisionName"),
+            "gamesPlayed": t.get("gamesPlayed"), "wins": t.get("wins"), "losses": t.get("losses"),
+            "otLosses": t.get("otLosses"), "points": t.get("points"), "pointPct": t.get("pointPctg"),
+            "regulationWins": t.get("regulationWins"), "regulationPlusOtWins": t.get("regulationPlusOtWins"),
+            "goalDifferential": t.get("goalDifferential"),
+            "leagueSequence": t.get("leagueSequence"), "conferenceSequence": t.get("conferenceSequence"),
+            "divisionSequence": t.get("divisionSequence"), "wildcardSequence": t.get("wildcardSequence"),
+        })
+    rows.sort(key=lambda r: r["team"])
+    if rows and str(rows[0]["seasonId"]) != season_id:
+        print(f"standingsNow: the NHL's standings are for {rows[0]['seasonId']}, not {season_id}")
+    return rows
+
+
+def build_schedule(season_id):
+    """The Sharks' regular-season games this season, played and to come: date, puck drop (UTC, with the
+    venue's UTC offset and time zone for its local time), home or away, opponent, and the final score."""
+    data = fetch_json(SCHEDULE_URL.format(team=TEAM, season_id=season_id))
+    rows = []
+    for g in data.get("games", []):
+        if g.get("gameType") != 2:
+            continue
+        home = g["homeTeam"]["abbrev"] == TEAM
+        me, them = (g["homeTeam"], g["awayTeam"]) if home else (g["awayTeam"], g["homeTeam"])
+        rows.append({
+            "gameId": g["id"], "gameDate": g.get("gameDate"), "startTimeUTC": g.get("startTimeUTC"),
+            "venueUTCOffset": g.get("venueUTCOffset"), "venueTimezone": g.get("venueTimezone"),
+            "venue": (g.get("venue") or {}).get("default"), "homeAway": "home" if home else "away",
+            "opponent": them["abbrev"],
+            "opponentName": f"{them['placeName']['default']} {them['commonName']['default']}",
+            "gameState": g.get("gameState"), "scheduleState": g.get("gameScheduleState"),
+            "goalsFor": me.get("score"), "goalsAgainst": them.get("score"),
+            "lastPeriodType": (g.get("gameOutcome") or {}).get("lastPeriodType"),
+        })
+    rows.sort(key=lambda r: (r["startTimeUTC"] or "", r["gameId"]))
+    return rows
 INPUTS = {
     "skaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
     "goalies": f"{BASE}/seasonSummary/<season>/regular/goalies.csv and the season's shot file, "
@@ -973,6 +1022,9 @@ INPUTS = {
     "devNow": f"{BASE}/seasonSummary/<season>/regular/skaters.csv (5on5 and all rows) with birth dates from "
               f"{BASE}/playerBios/allPlayersLookup.csv, or "
               + DEV_LANDING_URL.replace("{playerId}", "<playerId>") + " for a skater the lookup lacks",
+    "standingsNow": STANDINGS_URL + " (today's standings, current season only)",
+    "schedule": SCHEDULE_URL.replace("{team}", TEAM).replace("{season_id}", "<seasonId>")
+                + " (regular-season games only, current season only)",
     "shotSkaters": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
                    "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' own shots, "
                    f"with 5-on-5 time from {BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
@@ -998,6 +1050,16 @@ def main():
         for name, part in rows.items():
             combined.setdefault(name, []).extend(part)
         print(f"{season}: games through {through}")
+
+    # Today's standings and the Sharks' schedule, for the Overview's playoff line and next game. Current-season
+    # build only, and a failure here skips these two files without stopping the rest.
+    if not suffix and len(seasons) == 1:
+        season_id = f"{seasons[0]}{int(seasons[0]) + 1}"
+        for name, build in (("standingsNow", build_standings), ("schedule", build_schedule)):
+            try:
+                combined[name] = build(season_id)
+            except Exception as e:  # noqa: BLE001: report and carry on; the other files don't depend on these
+                print(f"{name}: skipped, not written ({e})")
 
     # Compact JSON: column names once, then one list of values per row.
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
