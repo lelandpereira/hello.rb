@@ -146,7 +146,8 @@ SHOT_COLS = [
     "shotID", "game_id", "season", "isPlayoffGame", "teamCode", "homeTeamCode", "awayTeamCode", "isHomeTeam",
     "event", "xGoal", "goalieIdForShot", "homeSkatersOnIce", "awaySkatersOnIce", "homeEmptyNet", "awayEmptyNet",
     "period", "time", "arenaAdjustedXCord", "arenaAdjustedYCord", "shotType", "shooterPlayerId",
-    "playerPositionThatDidEvent",
+    "shooterName", "playerPositionThatDidEvent",
+    "shotRebound", "lastEventCategory", "timeSinceLastEvent", "lastEventxCord_adjusted",
 ]
 
 
@@ -241,6 +242,53 @@ def zone(pt):
     return "inner" if inside(pt, INNER) else "slot" if inside(pt, SLOT) else "outside"
 
 
+# ---- Shot-type mix ---------------------------------------------------------------------------
+# Every unblocked attempt gets one class, tested in this order (a shot that fits two takes the first):
+#   rebound: MoneyPuck's shotRebound flag: the last event was the same team's shot on goal or miss,
+#            within 3 seconds (blocked attempts don't count);
+#   rush:    MoneyPuck's dictionary rule for shotRush: the last event, of any kind, was outside the
+#            attacking zone and within 4 seconds. MoneyPuck's own shotRush column is set only when that
+#            event was itself a shot attempt (under 0.1% of shots), so the rule is applied here instead;
+#   faceoff: the last event was a faceoff in the attacking zone, within 4 seconds;
+#   other:   everything else: cycle and forecheck play that public data can't tell apart.
+CLASSES = {"rebound": "Rebound", "rush": "Rush", "faceoff": "Faceoff", "other": "Other"}
+# Shot types as the page groups them (tips and deflections together).
+SHOT_TYPES = {"WRIST": "Wrist", "SNAP": "Snap", "SLAP": "Slap", "BACK": "Back", "TIP": "Tip", "DEFL": "Tip",
+              "WRAP": "Wrap"}
+ZONE_KEY = {"": "", "slot": "Slot", "inner": "Inner", "outside": "Outside"}
+
+
+def shot_class(s):
+    """rebound, rush, faceoff or other (see above). The last event's x is MoneyPuck's, flipped like the
+    shot's so the shooting team attacks +x: the attacking zone starts at the blue line, x = 25."""
+    if float(s["shotRebound"] or 0) == 1:
+        return "rebound"
+    try:
+        t = float(s["timeSinceLastEvent"])
+    except ValueError:
+        return "other"
+    last_x = s["lastEventxCord_adjusted"]
+    if t <= 4 and last_x != "" and float(last_x) < 25:
+        return "rush"
+    if t <= 4 and s["lastEventCategory"] == "FAC":
+        return "faceoff"
+    return "other"
+
+
+def tally(a, s):
+    """Add one shot to running totals: attempts, xG (flurry-discounted and raw), goals and shots on goal,
+    in all, by zone and by class; attempts and xG by shot type."""
+    vals = (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])), ("goals", s["event"] == "GOAL"),
+            ("sog", s["event"] in ("GOAL", "SHOT")))
+    for suffix in ("", ZONE_KEY[s["zone"]], CLASSES[s["cls"]]):
+        for k, v in vals:
+            a[k + suffix] = a.get(k + suffix, 0) + v
+    kind = SHOT_TYPES.get(s["shotType"])
+    if kind:
+        for k, v in vals[:3]:
+            a[k + kind] = a.get(k + kind, 0) + v
+
+
 def own_state(s, shooter=True):
     """5v5, pp (5 skaters vs 4), pk (4 vs 5) or other, for the shooting team (shooter=True) or the
     team defending against the shot (shooter=False). Goalies are not counted, as in MoneyPuck."""
@@ -303,7 +351,7 @@ def read_shifts(blob):
     return out
 
 
-def build_shots(season, shots, teams, team_games, skater_games, goalie_ids):
+def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, league_skaters):
     """The shot-map datasets for one season, and the checks to report."""
     regular = [s for s in shots if s["isPlayoffGame"] != "1"]
     for s in regular:  # the shot file's game_id is the NHL's without the season (20001 = 2026020001)
@@ -313,12 +361,19 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids):
         s["pt"] = place(s)
         s["zone"] = zone(s["pt"])
         s["state"] = own_state(s)
+        s["cls"] = shot_class(s)
     checks = []
 
     # Team time on ice by state, minutes (MoneyPuck's own, from its team file).
     sit = {"5v5": "5on5", "all": "all", "pp": "5on4", "pk": "4on5"}
     toi = {(r["team"], st): float(r["iceTime"]) / 60 for r in teams for st, s in sit.items() if r["situation"] == s}
     league_toi = {st: sum(v for (t, s), v in toi.items() if s == st) for st in sit}
+    # NHL forwards' and defencemen's own time on ice by state, skater-minutes, for per-60 rates per skater.
+    for r in league_skaters:
+        st = next((k for k, v in sit.items() if v == r["situation"]), None)
+        if st:
+            group = "NHL defence" if r["position"] == "D" else "NHL forwards"
+            toi[(group, st)] = toi.get((group, st), 0) + float(r["icetime"]) / 60
 
     # League grids, by the shooting team's state: 5v5, all, pp (shots on the power play) and sh
     # (shorthanded shots), each per 60 team-minutes in that state (pp and sh both per 60 of 5-on-4 time).
@@ -345,27 +400,21 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids):
                               "x0": GRID_X[0], "y0": GRID_Y[0], "nx": (GRID_X[1] - GRID_X[0]) // CELL,
                               "values": values})
 
-    # Each team's attempts, xG and goals by zone, for and against, in each of its own states.
+    # Each team's attempts, xG and goals by zone, class and shot type, for and against, in each of its
+    # own states; and the same for all NHL forwards and all defencemen as shooters.
     team_rows, by = [], {}
     for s in regular:
-        g = s["event"] == "GOAL"
         for team, side, st in ((s["teamCode"], "for", s["state"]),
                                (defending(s), "against", own_state(s, shooter=False))):
             for state in ("all", st) if st in sit else ("all",):
-                a = by.setdefault((team, state, side), {})
-                for z in ("", s["zone"]):
-                    for k, v in (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])), ("goals", g)):
-                        key = k + {"": "", "slot": "Slot", "inner": "Inner", "outside": "Outside"}[z]
-                        a[key] = a.get(key, 0) + v
+                tally(by.setdefault((team, state, side), {}), s)
         if s["playerPositionThatDidEvent"] in ("C", "L", "R", "D"):
             pos = "NHL defence" if s["playerPositionThatDidEvent"] == "D" else "NHL forwards"
             for state in ("all", s["state"]) if s["state"] in sit else ("all",):
-                a = by.setdefault((pos, state, "for"), {})
-                for z in ("", s["zone"]):
-                    for k, v in (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])), ("goals", g)):
-                        key = k + {"": "", "slot": "Slot", "inner": "Inner", "outside": "Outside"}[z]
-                        a[key] = a.get(key, 0) + v
-    fields = [f + z for f in ("att", "xg", "xgRaw", "goals") for z in ("", "Slot", "Inner")]
+                tally(by.setdefault((pos, state, "for"), {}), s)
+    fields = ([f + z for f in ("att", "xg", "xgRaw", "goals") for z in ("", "Slot", "Inner")] + ["sog"]
+              + [f + c for c in CLASSES.values() for f in ("att", "xg", "xgRaw", "goals", "sog")]
+              + [f + t for t in dict.fromkeys(SHOT_TYPES.values()) for f in ("att", "xg", "xgRaw")])
     for (group, state, side), a in sorted(by.items()):
         # the slot counts include the inner slot
         for f in ("att", "xg", "xgRaw", "goals"):
@@ -417,12 +466,50 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids):
             "gameId": s["game_id"], "sec": int(s["time"]), "sharks": 1 if mine else 0, "state": state,
             "x": x, "y": y, "zone": s["zone"],
             "event": s["event"], "xg": round(float(s["xGoal"]), 4), "xgAdj": round(s["xgAdj"], 4),
-            "shotType": s["shotType"] or None,
+            "shotType": s["shotType"] or None, "cls": s["cls"],
             "shooter": str(int(float(s["shooterPlayerId"]))) if mine and s["shooterPlayerId"] else None,
             "goalie": (str(int(float(s["goalieIdForShot"]))) if not mine and s["goalieIdForShot"]
                        and s["goalieIdForShot"] != "0" else None),
             "onIce": " ".join(on) if on is not None else None,
         })
+    # Per game, the Sharks' 5-on-5 attempts and xG in all and by class, for (F) and against (A).
+    per_game = {}
+    for r in shot_rows:
+        if r["state"] == "5v5":
+            a = per_game.setdefault(r["gameId"], {})
+            side = "F" if r["sharks"] else "A"
+            for suffix in ("", CLASSES[r["cls"]]):
+                for k, v in (("att", 1), ("xg", r["xgAdj"]), ("xgRaw", r["xg"])):
+                    a[k + side + suffix] = a.get(k + side + suffix, 0) + v
+    for g in game_rows:
+        a = per_game.get(g["gameId"], {})
+        for side in "FA":
+            for suffix in ("", *CLASSES.values()):
+                for k in ("att", "xg", "xgRaw"):
+                    g[k + side + suffix] = round(a.get(k + side + suffix, 0), 3)
+
+    # Each Sharks skater's own 5-on-5 attempts, xG and goals in all and by class, with their 5-on-5
+    # minutes in Sharks games (from MoneyPuck's game logs).
+    toi5 = {}
+    for r in skater_games:
+        if r["situation"] == "5on5":
+            toi5[r["playerId"]] = toi5.get(r["playerId"], 0) + (r["icetime"] or 0)
+    mine5 = {}
+    for s in sj:
+        if s["teamCode"] == TEAM and s["state"] == "5v5" and s["shooterPlayerId"]:
+            pid = str(int(float(s["shooterPlayerId"])))
+            a = mine5.setdefault(pid, {"name": s["shooterName"], "position": s["playerPositionThatDidEvent"]})
+            for suffix in ("", CLASSES[s["cls"]]):
+                for k, v in (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])),
+                             ("goals", s["event"] == "GOAL")):
+                    a[k + suffix] = a.get(k + suffix, 0) + v
+    skater_rows = [
+        {"playerId": pid, "name": a["name"], "position": a["position"], "toi5v5": round(toi5.get(pid, 0)),
+         **{k + suffix: round(a.get(k + suffix, 0), 3)
+            for suffix in ("", *CLASSES.values()) for k in ("att", "xg", "xgRaw", "goals")}}
+        for pid, a in sorted(mine5.items())
+    ]
+
     n5 = sum(counts.values())
     covered = sum(g["shifts"] for g in game_rows)
     checks.append(f"{season}: NHL shift charts for {covered} of the Sharks' {len(game_rows)} games"
@@ -483,7 +570,17 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids):
             f"({mine[2] / theirs[2] - 1:+.1%}), xG against {mine[3]:.1f} vs {theirs[3]:.1f} "
             f"({mine[3] / theirs[3] - 1:+.1%}); per skater with 100+ minutes, median gap in attempts "
             f"{per[len(per) // 2] if per else 0:.1%}, largest {per[-1] if per else 0:.1%}")
-    return {"shots": shot_rows, "shotGrid": grid_rows, "shotTeams": team_rows, "shotGames": game_rows}, checks
+    # The class mix, league-wide, so a change in MoneyPuck's flags shows up in the build log.
+    mix = {}
+    for s in regular:
+        if s["state"] == "5v5":
+            mix[s["cls"]] = mix.get(s["cls"], 0) + 1
+    n = sum(mix.values())
+    if n:
+        checks.append(f"{season}: 5-on-5 unblocked attempts by class, all teams: "
+                      + ", ".join(f"{c} {mix.get(c, 0) / n:.1%}" for c in CLASSES))
+    return {"shots": shot_rows, "shotGrid": grid_rows, "shotTeams": team_rows, "shotGames": game_rows,
+            "shotSkaters": skater_rows}, checks
 
 
 def strength(zone_time, code="es"):
@@ -631,7 +728,7 @@ def build_season(season, logs):
             })
     goalie_games.sort(key=lambda g: (g["gameDate"], g["playerId"]))
     shot_sets, checks = build_shots(season, shots, src["teams"], logs["teamGames"], skater_games,
-                                    {r["playerId"] for r in src["goalies"]})
+                                    {r["playerId"] for r in src["goalies"]}, src["skaters"])
 
     # Official NHL standings and special teams for all teams.
     season_id = f"{season}{int(season) + 1}"
@@ -704,7 +801,12 @@ INPUTS = {
     "shotTeams": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
                  "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip) and "
                  f"{BASE}/seasonSummary/<season>/regular/teams.csv",
-    "shotGames": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv",
+    "shotGames": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv, with each game's 5-on-5 attempts and xG "
+                 f"by class from {BASE}/shots/shots_<season>.csv (seasons before 2025: "
+                 "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip)",
+    "shotSkaters": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
+                   "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' own shots, "
+                   f"with 5-on-5 time from {BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
 }
 
 
@@ -750,6 +852,12 @@ def main():
             meta.append({"label": "Shot-map settings", "value": (
                 f"Gaussian kernel sigma {SIGMA:g} ft on a {CELL} ft grid, x {GRID_X[0]} to {GRID_X[1]} ft, "
                 f"y {GRID_Y[0]} to {GRID_Y[1]} ft (net at x = 89); slot polygon {SLOT}; inner slot {INNER}")})
+            meta.append({"label": "Shot classes", "value": (
+                "One class per unblocked attempt, tested in this order: rebound (MoneyPuck's shotRebound: the last "
+                "event was the same team's shot on goal or miss within 3 s); rush (MoneyPuck's dictionary rule for "
+                "shotRush, applied to every kind of last event: it was outside the attacking zone, x < 25 ft, within "
+                "4 s); faceoff (the last event was a faceoff in the attacking zone within 4 s); other. Shot types: "
+                "TIP and DEFL are grouped as Tip.")})
             meta.append({"label": "Checks", "value": "\n".join(checks)})
         payload = {"columns": columns, "rows": [[row.get(c) for c in columns] for row in rows], "meta": meta}
         with open(os.path.join(out_dir, f"{name}{suffix}.json"), "w", encoding="utf-8") as f:
