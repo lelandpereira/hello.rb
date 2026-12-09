@@ -9,8 +9,10 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 
 - **The dashboard**: https://claude.ai/artifact/4aLUep1TV94d9jt84sPyHs, made from the "Data" dashboard
   type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `sj.css`) and a note
-  for each data file (what it is, where it comes from, how often it changes) live in the artifact, not
-  in this repo.
+  for each data file (what it is, where it comes from, how often it changes) live in the artifact.
+- **A copy of the page code**: `page/`, the six files as the artifact serves them, so the page has a
+  history to compare against and restore from. Refresh it whenever the page changes, and name the
+  artifact's version of each file in the commit message.
 - **The data files**: 34, uploaded to the artifact. Each one carries, in its own notes, the script
   that built it, its inputs, its seasons and when it was built.
   - Rebuilt every morning by the daily refresh (16): `skaters`, `goalies`, `games`, `league`, `lines`,
