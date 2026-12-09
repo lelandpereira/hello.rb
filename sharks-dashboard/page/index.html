@@ -336,7 +336,7 @@
         </div>
         <p class="sj-note" data-view-only="results" hidden>Right of the dashed line, the Sharks out-chance opponents with this player on the ice. Above it, they outscore them. Far from the diagonal usually means luck that evens out.</p>
         <p class="sj-note" data-view-only="offdef">Expected goals for and against per 60 minutes with this player on the ice. Up and right is better. Dashed lines are the NHL average rate.</p>
-        <p class="sj-note">One dot per skater: their on-ice numbers for the whole season to date, as they happened, whatever time span is picked above. Expected goals follow the Adjusted/Raw switch at the top.</p>
+        <p class="sj-note">One dot per skater: their on-ice numbers for the time span picked above, the season to date or the team's last 10 games, as they happened. Expected goals follow the Adjusted/Raw switch at the top.</p>
         <div class="sj-legend">
           <span><i class="sj-sw sj-sw-dot" data-swatch="ink"></i>Forwards</span>
           <span><i class="sj-sw sj-sw-dot" data-swatch="orange"></i>Defence</span>
@@ -1139,21 +1139,13 @@
     const min = minToi();
     return rows.filter((p) => (pos === 'all' || p.group === pos) && p.toi5 >= min);
   };
-  // The player map's skaters: always the season to date, with the position and minimum-minutes filters.
-  const seasonPlayers = () => {
-    const d = sjSeason.data('players');
-    if (d.status !== 'ok' || !Array.isArray(d.data)) return null;
-    const pos = pressed('pos', 'all');
-    const min = minToi();
-    return d.data.filter((p) => p.window === 'season' && (pos === 'all' || p.group === pos) && p.toi5 >= min);
-  };
   // "observed → shrunk (90% lo–hi)" for one shrunk field.
   const shrunkText = (p, f) => (p[f + 'Shr'] == null ? fmt(f, p[f]) : `${fmt(f, p[f])} → ${fmt(f, p[f + 'Shr'])} (90% ${fmt(f, p[f + 'Lo'])} to ${fmt(f, p[f + 'Hi'])})`);
   const weightText = (p) => (p.reliability == null ? '' : xgRaw() ? (p.thin ? `Small sample: under ${p.halfSignalMin} min at 5v5` : '') : `Weight on own results: ${Math.round(p.reliability * 100)}% (half at ${p.halfSignalMin} min)${p.thin ? ' · small sample' : ''}`);
-  // The player map's tooltip: the season's numbers as they happened.
+  // The player map's tooltip: the numbers for the time span picked, as they happened.
   const playerLines = (p) => [
     p.name,
-    `${p.pos} · ${p.gp} GP · ${p.toi5} min at 5v5, season to date`,
+    `${p.pos} · ${p.gp} GP · ${p.toi5} min at 5v5, ${p.window === 'last10' ? "in the team's last 10 games" : 'season to date'}`,
     `xGF% ${fmt('xgf', p.xgf)} (adjusted ${fmt('xgf', p.xgfAdj)} · raw ${fmt('xgf', p.xgfRaw)})`,
     `xGF/60 ${fmt('xgf60', p.xgf60)} · xGA/60 ${fmt('xga60', p.xga60)}`,
     `GF% ${fmt('gf', p.gf)} · CF% ${fmt('cf', p.cf)} · Chances % ${fmt('scf', p.scf)}`,
@@ -1916,9 +1908,10 @@
   sjSeason.draw('scatter', (el) => {
     const d = loaded(el, 'players');
     if (!d) return;
-    const rows = seasonPlayers();
+    const rows = visiblePlayers();
     if (!rows) return message(el, "Skater data didn't load.");
     const results = pressed('view', 'offdef') === 'results';
+    const span = pressed('window', 'season') === 'last10' ? "the team's last 10 games" : 'season to date';
     const X = results ? 'xgf' : 'xgf60';
     const Y = results ? 'gf' : 'xga60';
     const pts = rows.filter((r) => r[X] != null && r[Y] != null);
@@ -1941,7 +1934,7 @@
     const r = d3.scaleSqrt().domain([0, d3.max(pts, (p) => p.toi5) || 1]).range([2.5, 10]);
     const tick = results ? (v) => `${v}%` : d3.format('.1f');
     const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H).attr('role', 'img')
-      .attr('aria-label', results ? 'Sharks skaters by on-ice expected-goal share and goal share at 5-on-5, season to date' : 'Sharks skaters by on-ice expected goals for and against per 60 at 5-on-5, season to date');
+      .attr('aria-label', `Sharks skaters by on-ice ${results ? 'expected-goal share and goal share' : 'expected goals for and against per 60'} at 5-on-5, ${span}`);
     svg.append('g').attr('class', 'sj-grid').selectAll('line').data(x.ticks(5)).join('line')
       .attr('x1', (v) => x(v)).attr('x2', (v) => x(v)).attr('y1', m.top).attr('y2', H - m.bottom);
     svg.append('g').attr('class', 'sj-grid').selectAll('line').data(y.ticks(5)).join('line')
