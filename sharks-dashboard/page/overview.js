@@ -1,4 +1,5 @@
-  // ===== Overview: the home tab. Every number here is Adjusted, whatever the Adjusted/Raw switch says. =====
+  // ===== Overview: the home tab. It has its own Adjusted/Raw switch (the ovxg param): Adjusted by default, and the
+  // switch on the other tabs (xg, Raw by default) never changes it. =====
   // Calcs first (each declared for this season and, through sjSeason.calc, for past seasons), then the drawings.
   const SJ = window.sj;
   const S = window.sjSeason;
@@ -6,8 +7,9 @@
   const TEAM = 'SJS';
   const TEAM_NAME = 'San Jose Sharks';
   const LAST_N = 10;
-  const XF = 'flurryScoreVenueAdjustedxGoalsFor';
-  const XA = 'flurryScoreVenueAdjustedxGoalsAgainst';
+  // Adjusted unless the Overview's own switch says Raw; the expected-goals columns that go with it.
+  const ovAdj = () => dash.params().ovxg !== 'raw';
+  const xgCols = (adj) => (adj ? ['flurryScoreVenueAdjustedxGoalsFor', 'flurryScoreVenueAdjustedxGoalsAgainst'] : ['xGoalsFor', 'xGoalsAgainst']);
   const round = (x, dp) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** dp) / 10 ** dp);
   const ordinal = (n) => {
     if (n == null) return null;
@@ -22,7 +24,7 @@
   const rankOf = (list, get, mine, lowerBetter) => list.filter((t) => (lowerBetter ? get(t) < mine : get(t) > mine)).length + 1;
   const pctOfRank = (rank, n) => (n > 1 ? Math.round((100 * (n - rank)) / (n - 1)) : null);
   const signed = (v, dp = 1) => (v == null ? DASH : (v > 0 ? '+' : '') + v.toFixed(dp));
-  const ADJ_NOTE = ' Always Adjusted (flurry-, score- and venue-adjusted expected goals), whatever the Adjusted/Raw switch says.';
+  const ADJ_NOTE = " Expected goals are flurry-, score- and venue-adjusted by default and raw when the Overview's own Adjusted/Raw switch is set to Raw (xgMode says which); the switch on the other tabs doesn't change them.";
 
   // ----- Status: record, points %, last game -----
   S.calc('ovStatus', {
@@ -104,9 +106,9 @@
 
   // ----- Goal differential bridge: where the season's goal differential comes from -----
   const BRIDGE = [
-    { k: 'chances', label: '5v5 chances', what: '5-on-5 adjusted xGF − xGA' },
-    { k: 'finishing', label: '5v5 finishing', what: '5-on-5 goals for − adjusted xGF' },
-    { k: 'goaltending', label: '5v5 goaltending', what: '5-on-5 adjusted xGA − goals against' },
+    { k: 'chances', label: '5v5 chances', what: '5-on-5 xGF − xGA' },
+    { k: 'finishing', label: '5v5 finishing', what: '5-on-5 goals for − xGF' },
+    { k: 'goaltending', label: '5v5 goaltending', what: '5-on-5 xGA − goals against' },
     { k: 'pp', label: 'Power play', what: 'Goals for − against at 5 on 4' },
     { k: 'pk', label: 'Penalty kill', what: 'Goals for − against at 4 on 5' },
     { k: 'other', label: 'Other', what: 'Everything else: 4 on 4, 3 on 3, 5 on 3, empty nets and the rest' },
@@ -114,9 +116,11 @@
   ];
   S.calc('ovBridge', {
     title: 'Overview: goal differential bridge',
-    description: "The Sharks' goal differential split into parts that add up to it exactly: 5-on-5 chances (adjusted xGF - xGA), 5-on-5 finishing (goals for - adjusted xGF), 5-on-5 goaltending (adjusted xGA - goals against), power play (goals for - against at 5 on 4), penalty kill (at 4 on 5) and other (the rest), against the actual goal differential in all situations from the games file. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. The three 5-on-5 parts are rounded to 0.1 so they add up to the 5-on-5 goal differential. Per 82 is the part over the games played times 82; rank is among all teams on the part per game played (1 = best), and the actual total's rank is the NHL standings' goal differential per game. Fails with a clear error if the parts do not add up to the actual goal differential within 0.05, or if the league and games files cover different games." + ADJ_NOTE,
+    description: "The Sharks' goal differential split into parts that add up to it exactly: 5-on-5 chances (xGF - xGA), 5-on-5 finishing (goals for - xGF), 5-on-5 goaltending (xGA - goals against), power play (goals for - against at 5 on 4), penalty kill (at 4 on 5) and other (the rest), against the actual goal differential in all situations from the games file. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. The three 5-on-5 parts are rounded to 0.1 so they add up to the 5-on-5 goal differential. Per 82 is the part over the games played times 82; rank is among all teams on the part per game played (1 = best), and the actual total's rank is the NHL standings' goal differential per game. Fails with a clear error if the parts do not add up to the actual goal differential within 0.05, or if the league and games files cover different games." + ADJ_NOTE,
     inputs: ['league', 'leagueArchive', 'games', 'gamesArchive', 'nhlTeams', 'nhlTeamsArchive'],
     fn: (leagueNow, leaguePast, gamesNow, gamesPast, teamsNow, teamsPast) => {
+      const adj = ovAdj();
+      const [XF, XA] = xgCols(adj);
       const season = seasonOf(gamesNow);
       const league = inSeason(season, leagueNow, leaguePast);
       const all = inSeason(season, gamesNow, gamesPast).filter((g) => g.situation === 'all');
@@ -166,9 +170,10 @@
       const nhlSj = nhl.find((t) => t.teamFullName === TEAM_NAME);
       const gp = all.length;
       let run = 0;
+      const xgMode = adj ? 'adjusted' : 'raw';
       return BRIDGE.map(({ k, label, what }) => {
         const v = shown[k];
-        const row = { rowId: k, label, what, goals: round(v, 1), per82: round((v / gp) * 82, 1), gp, start: round(k === 'actual' ? 0 : run, 1) };
+        const row = { rowId: k, label, what: keys5.includes(k) ? what.replace('xG', `${xgMode} xG`) : what, xgMode, goals: round(v, 1), per82: round((v / gp) * 82, 1), gp, start: round(k === 'actual' ? 0 : run, 1) };
         if (k !== 'actual') run += v;
         row.end = round(k === 'actual' ? v : run, 1);
         if (partOf[k]) {
@@ -190,9 +195,12 @@
   // ----- Five factors: tiles with value, rank of 32 and percentile, and a last-10 check where it means something -----
   S.calc('ovFactors', {
     title: 'Overview: five factors',
-    description: "Five team factors with value, NHL rank (1 = best) and percentile (100 x (teams - rank) / (teams - 1), so 100 is best whichever way the measure runs): 5-on-5 offence (adjusted xGF/60) and defence (adjusted xGA/60, lower is better) from the league file, power play (xGF/60 at 5 on 4) and penalty kill (xGA/60 at 4 on 5, lower is better) from the special-teams calc, and goaltending: the Sharks goalies' goals saved above expected in all situations (MoneyPuck's goalie xG, which has no adjusted version), with a 90% luck range of plus or minus 1.645 x the square root of their summed xgVar, ranked on every team's adjusted xGA - goals against over 5 on 5, 5 on 4 and 4 on 5, per game played. Offence, defence and goaltending also compare the last 10 games with the rest, by resampling the games (2,000 draws, fixed seed): recentMove is 1 when the last 10 are better by more than that noise, -1 when worse, 0 within it." + ADJ_NOTE,
+    description: "Five team factors with value, NHL rank (1 = best) and percentile (100 x (teams - rank) / (teams - 1), so 100 is best whichever way the measure runs): 5-on-5 offence (xGF/60) and defence (xGA/60, lower is better) from the league file, power play (xGF/60 at 5 on 4) and penalty kill (xGA/60 at 4 on 5, lower is better) from the special-teams calc, and goaltending: the Sharks goalies' goals saved above expected in all situations (MoneyPuck's goalie xG, which has no adjusted version), with a 90% luck range of plus or minus 1.645 x the square root of their summed xgVar, ranked on every team's xGA - goals against over 5 on 5, 5 on 4 and 4 on 5, per game played. Offence, defence and goaltending also compare the last 10 games with the rest, by resampling the games (2,000 draws, fixed seed): recentMove is 1 when the last 10 are better by more than that noise, -1 when worse, 0 within it." + ADJ_NOTE,
     inputs: ['ovTeamRates', 'ovStTeam', 'goalies', 'goaliesArchive', 'league', 'leagueArchive', 'games', 'gamesArchive', 'goalieGames', 'goalieGamesArchive'],
     fn: (rates, st, goaliesNow, goaliesPast, leagueNow, leaguePast, gamesNow, gamesPast, ggNow, ggPast) => {
+      const adj = ovAdj();
+      const [XF, XA] = xgCols(adj);
+      const xgMode = adj ? 'adjusted' : 'raw';
       const season = seasonOf(gamesNow);
       const out = [];
       const boot = window.sjCalc.bootstrap(20261209);
@@ -217,7 +225,7 @@
           ['def', '5v5 defence', 'xGA/60', 'xga60', XA, true],
         ]) {
           const rank = rankOf(rates, (t) => t[field], sjRates[field], lower);
-          const row = { rowId: k, label, what, value: sjRates[field], dp: 2, rank, rankLabel: ordinal(rank), teams: rates.length, pct: pctOfRank(rank, rates.length), lowerBetter: lower, version: 'adjusted' };
+          const row = { rowId: k, label, what, value: sjRates[field], dp: 2, rank, rankLabel: ordinal(rank), teams: rates.length, pct: pctOfRank(rank, rates.length), lowerBetter: lower, version: adj && !sjRates.xgAdjMissing ? 'adjusted' : 'raw', xgMode };
           row.leagueAvg = round(d3.mean(rates, (t) => t[field]), 2);
           const lr = lastVsRest(ev, (g) => g[col] * 3600, (g) => g.iceTime, lower);
           if (lr) Object.assign(row, { recent: round(lr.recent, 2), rest: round(lr.rest, 2), restGames: lr.restGames, recentMove: lr.move, recentVerdict: lr.verdict });
@@ -226,15 +234,15 @@
       }
       const s = st[0];
       if (s) {
-        out.push({ rowId: 'pp', label: 'Power play', what: 'xGF/60 at 5 on 4', value: s.ppXgf60, dp: 2, rank: s.ppXgf60Rank, rankLabel: ordinal(s.ppXgf60Rank), teams: s.ppTeams, pct: pctOfRank(s.ppXgf60Rank, s.ppTeams), lowerBetter: false, leagueAvg: s.ppXgf60Avg, version: s.xgVersion });
-        out.push({ rowId: 'pk', label: 'Penalty kill', what: 'xGA/60 at 4 on 5', value: s.pkXga60, dp: 2, rank: s.pkXga60Rank, rankLabel: ordinal(s.pkXga60Rank), teams: s.pkTeams, pct: pctOfRank(s.pkXga60Rank, s.pkTeams), lowerBetter: true, leagueAvg: s.pkXga60Avg, version: s.xgVersion });
+        out.push({ rowId: 'pp', label: 'Power play', what: 'xGF/60 at 5 on 4', value: s.ppXgf60, dp: 2, rank: s.ppXgf60Rank, rankLabel: ordinal(s.ppXgf60Rank), teams: s.ppTeams, pct: pctOfRank(s.ppXgf60Rank, s.ppTeams), lowerBetter: false, leagueAvg: s.ppXgf60Avg, version: s.xgVersion, xgMode });
+        out.push({ rowId: 'pk', label: 'Penalty kill', what: 'xGA/60 at 4 on 5', value: s.pkXga60, dp: 2, rank: s.pkXga60Rank, rankLabel: ordinal(s.pkXga60Rank), teams: s.pkTeams, pct: pctOfRank(s.pkXga60Rank, s.pkTeams), lowerBetter: true, leagueAvg: s.pkXga60Avg, version: s.xgVersion, xgMode });
       }
       const goalies = inSeason(season, goaliesNow, goaliesPast).filter((g) => g.situation === 'all');
       if (goalies.length) {
         const gsax = goalies.reduce((t, g) => t + g.xGoals - g.goals, 0);
         const vars = goalies.every((g) => g.xgVar != null) ? goalies.reduce((t, g) => t + g.xgVar, 0) : null;
         const half = vars == null ? null : 1.645 * Math.sqrt(vars);
-        // Rank: adjusted xGA - GA over 5 on 5, 5 on 4 and 4 on 5, per game, for every team.
+        // Rank: xGA - GA (adjusted or raw, with the switch) over 5 on 5, 5 on 4 and 4 on 5, per game, for every team.
         const league = inSeason(season, leagueNow, leaguePast).filter((t) => ['5on5', '5on4', '4on5'].includes(t.situation));
         const byTeam = new Map();
         for (const t of league) {
@@ -246,7 +254,7 @@
         }
         const teams = [...byTeam.entries()].filter(([, b]) => b.n === 3 && b.gp > 0).map(([team, b]) => ({ team, perGame: b.saved / b.gp, saved: b.saved }));
         const me = teams.find((t) => t.team === TEAM);
-        const row = { rowId: 'goal', label: 'Goaltending', what: 'GSAx, all situations', value: round(gsax, 1), dp: 1, signed: true, lowerBetter: false, version: 'unadjusted goalie xG' };
+        const row = { rowId: 'goal', label: 'Goaltending', what: 'GSAx, all situations', value: round(gsax, 1), dp: 1, signed: true, lowerBetter: false, version: 'unadjusted goalie xG', xgMode };
         row.gsaxLo = half == null ? null : round(gsax - half, 1);
         row.gsaxHi = half == null ? null : round(gsax + half, 1);
         row.verdict = half == null ? '' : gsax - half > 0 ? 'above average beyond luck' : gsax + half < 0 ? 'below average beyond luck' : 'within luck of average';
@@ -274,7 +282,7 @@
   // ----- The read: three to five rule-based verdicts, biggest goal swing first -----
   S.calc('ovRead', {
     title: 'Overview: the read',
-    description: "Rule-based verdicts, one per row, sorted by the goals at stake (weight, from the goal bridge and goaltending): process (5-on-5 adjusted xGF%, its rank and 90% range, and the last 10 games against noise, from the team summary), finishing and saving (5-on-5 shooting and save % and PDO against its luck range), goaltending (goals saved above expected in all situations with its luck range), and special teams (power-play xGF/60 rank against power-play % rank, penalty-kill xGA/60 rank against penalty-kill % rank; gap = ranks 10 or more apart). tone is good, bad or neutral. A verdict whose data is missing is left out." + ADJ_NOTE,
+    description: "Rule-based verdicts, one per row, sorted by the goals at stake (weight, from the goal bridge and goaltending): process (5-on-5 xGF%, its rank and 90% range, and the last 10 games against noise, from the team summary), finishing and saving (5-on-5 shooting and save % and PDO against its luck range), goaltending (goals saved above expected in all situations with its luck range), and special teams (power-play xGF/60 rank against power-play % rank, penalty-kill xGA/60 rank against penalty-kill % rank; gap = ranks 10 or more apart). tone is good, bad or neutral. A verdict whose data is missing is left out." + ADJ_NOTE,
     inputs: ['ovSummary', 'ovLuck', 'ovFactors', 'ovBridge', 'ovStTeam', 'nhlTeams', 'nhlTeamsArchive', 'games'],
     fn: (summary, luck, factors, bridge, st, teamsNow, teamsPast, gamesNow) => {
       const season = seasonOf(gamesNow);
@@ -319,9 +327,11 @@
   // ----- Last 10 games -----
   S.calc('ovLast10', {
     title: 'Overview: last 10 games',
-    description: "The Sharks' last 10 games, oldest first: date, opponent, home or away, final score in all situations (MoneyPuck; shootout goals left out, so a shootout shows level), the share of expected goals in all situations and at 5 on 5, adjusted, and whether the result went against the xG share (won with under 50%, lost with over 50%)." + ADJ_NOTE,
+    description: "The Sharks' last 10 games, oldest first: date, opponent, home or away, final score in all situations (MoneyPuck; shootout goals left out, so a shootout shows level), the share of expected goals in all situations and at 5 on 5, and whether the result went against the xG share (won with under 50%, lost with over 50%)." + ADJ_NOTE,
     inputs: ['games', 'gamesArchive'],
     fn: (gamesNow, gamesPast) => {
+      const adj = ovAdj();
+      const [XF, XA] = xgCols(adj);
       const season = seasonOf(gamesNow);
       const games = inSeason(season, gamesNow, gamesPast);
       const ev = new Map(games.filter((g) => g.situation === '5on5').map((g) => [g.gameId, g]));
@@ -336,6 +346,7 @@
           xgfAll: round(g[XF], 2), xgaAll: round(g[XA], 2),
           xgf5: e ? round(e[XF], 2) : null, xga5: e ? round(e[XA], 2) : null, xgShare5: e ? share(e[XF], e[XA]) : null,
           against: xgShare != null && ((result === 'W' && xgShare < 50) || (result === 'L' && xgShare > 50)),
+          xgMode: adj ? 'adjusted' : 'raw',
         };
       });
     },
@@ -346,13 +357,15 @@
   const PULSE_MIN = 100;
   S.calc('ovPulse', {
     title: 'Overview: player pulse',
-    description: `Driving play: the three Sharks skaters with ${PULSE_MIN}+ minutes at 5-on-5 with the highest shrunk relative xGF% (on-ice minus off-ice, pulled toward the NHL position average by its noise), with the 90% range; dragging: the three lowest. Moved beyond noise: up to five skaters whose last 10 games moved a stat by more than game-to-game noise (most such stats first), with the stats and the direction, and every skater with ${PULSE_MIN}+ minutes whose 5-on-5 PDO is outside its luck range (hot or cold).` + ADJ_NOTE,
+    description: `Driving play: the three Sharks skaters with ${PULSE_MIN}+ minutes at 5-on-5 with the highest relative xGF% (on-ice minus off-ice): in Adjusted shrunk toward the NHL position average by its noise, with the 90% range, in Raw as observed (shrunk says which); dragging: the three lowest. Moved beyond noise: up to five skaters whose last 10 games moved a stat by more than game-to-game noise (most such stats first), with the stats and the direction, and every skater with ${PULSE_MIN}+ minutes whose 5-on-5 PDO is outside its luck range (hot or cold).` + ADJ_NOTE,
     inputs: ['ovPlayers', 'ovPdoWatch'],
     fn: (players, pdo) => {
+      const shrunk = ovAdj();
+      const rel = (p) => (shrunk ? p.relxgfShr : p.relxgf);
       const season = players.filter((p) => p.window === 'season');
       const toi = new Map(season.map((p) => [p.playerId, p.toi5]));
-      const regulars = season.filter((p) => p.toi5 >= PULSE_MIN && p.relxgfShr != null).sort((a, b) => b.relxgfShr - a.relxgfShr || b.toi5 - a.toi5);
-      const row = (kind, rank, p) => ({ rowId: `${kind}-${p.playerId}`, kind, rank, playerId: p.playerId, name: p.name, last: p.last, pos: p.pos, toi5: p.toi5, relxgf: p.relxgfShr, relxgfLo: p.relxgfLo, relxgfHi: p.relxgfHi, relxgfObs: p.relxgf });
+      const regulars = season.filter((p) => p.toi5 >= PULSE_MIN && rel(p) != null).sort((a, b) => rel(b) - rel(a) || b.toi5 - a.toi5);
+      const row = (kind, rank, p) => ({ rowId: `${kind}-${p.playerId}`, kind, rank, playerId: p.playerId, name: p.name, last: p.last, pos: p.pos, toi5: p.toi5, relxgf: rel(p), relxgfLo: shrunk ? p.relxgfLo : null, relxgfHi: shrunk ? p.relxgfHi : null, relxgfObs: p.relxgf, shrunk });
       const top = regulars.slice(0, 3);
       const bottom = regulars.slice(Math.max(3, regulars.length - 3)).reverse();
       const out = [...top.map((p, i) => row('top', i + 1, p)), ...bottom.map((p, i) => row('bottom', i + 1, p))];
@@ -386,7 +399,7 @@
   const YOUNG_COMPS = true;
   dash.calc('ovYoung', {
     title: 'Overview: young core',
-    description: "Each Shark 24 or under this season (the Development tab's young Sharks), with games played, the best and worst of the seven Development measures by same-age percentile (shrunk estimate among every NHL season at the same age and position since 2008-09), and the closest finished comparable with what that player became at 23 to 27. This season only." + ADJ_NOTE,
+    description: "Each Shark 24 or under this season (the Development tab's young Sharks), with games played, the best and worst of the seven Development measures by same-age percentile (in Adjusted the shrunk estimate, in Raw the observed value, among every NHL season at the same age and position since 2008-09), and the closest finished comparable with what that player became at 23 to 27. This season only." + ADJ_NOTE,
     inputs: YOUNG_COMPS ? ['ovDevPct', 'ovDevComps'] : ['ovDevPct'],
     fn: (pct, comps = []) => {
       const short = window.sjDev?.short ?? {};
@@ -662,11 +675,11 @@
       if (r.rowId === 'goal') {
         lines.push(`90% luck range ${signed(r.gsaxLo)} to ${signed(r.gsaxHi)}: ${r.verdict}`);
         lines.push("Value: MoneyPuck's goalie xG, unadjusted (the goalie file has no adjusted version)");
-        if (r.rank != null) lines.push(`Rank ${r.rankLabel} of ${r.teams} on adjusted xGA − goals against at 5 on 5, 5 on 4 and 4 on 5, per game: Sharks ${signed(r.rankPerGame, 2)}/game (${signed(r.rankValue)} total)`);
+        if (r.rank != null) lines.push(`Rank ${r.rankLabel} of ${r.teams} on ${r.xgMode === 'raw' ? 'raw' : 'adjusted'} xGA − goals against at 5 on 5, 5 on 4 and 4 on 5, per game: Sharks ${signed(r.rankPerGame, 2)}/game (${signed(r.rankValue)} total)`);
         if (r.recentMove != null) lines.push(`Last ${LAST_N}: ${signed(r.recent)} (${signed(r.recentPerGame, 2)}/game) vs ${signed(r.rest, 2)}/game over the other ${r.restGames}: ${r.recentVerdict}`);
       } else {
         lines.push(`Rank ${r.rankLabel} of ${r.teams}${r.lowerBetter ? ' (lower is better)' : ''} · NHL average ${fx(r.leagueAvg, 2)}`);
-        lines.push(r.version === 'adjusted' ? 'Flurry-, score- and venue-adjusted expected goals' : "Raw expected goals: today's file has no adjusted numbers");
+        lines.push(r.version === 'adjusted' ? 'Flurry-, score- and venue-adjusted expected goals' : r.xgMode === 'raw' ? 'Raw expected goals, as recorded' : "Raw expected goals: today's file has no adjusted numbers");
         if (r.recentMove != null) lines.push(`Last ${LAST_N}: ${fx(r.recent, 2)} vs ${fx(r.rest, 2)} over the other ${r.restGames}: ${r.recentVerdict}`);
       }
       lines.push(`Percentile ${r.pct ?? DASH}: right is always better`);
@@ -762,7 +775,7 @@
     const vals = rows.flatMap((r) => [r.xgf60Roll, r.xga60Roll]).concat([lg.leagueXgf60, lg.leagueXga60]).filter((v) => v != null);
     const y = d3.scaleLinear().domain([Math.min(1.8, d3.min(vals)), Math.max(3.2, d3.max(vals))]).nice().range([H1 - m.bottom, m.top]);
     const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H)
-      .attr('role', 'img').attr('aria-label', 'Sharks 10-game rolling 5-on-5 expected goals for and against per 60, adjusted, with NHL averages and goal differential by game');
+      .attr('role', 'img').attr('aria-label', `Sharks 10-game rolling 5-on-5 expected goals for and against per 60, ${lg.xgMode === 'raw' ? 'raw' : 'adjusted'}, with NHL averages and goal differential by game`);
     svg.append('g').attr('class', 'sj-grid').selectAll('line').data(y.ticks(5)).join('line')
       .attr('x1', m.left).attr('x2', W - m.right).attr('y1', (v) => y(v)).attr('y2', (v) => y(v));
     const avgs = Math.abs((lg.leagueXgf60 ?? 0) - (lg.leagueXga60 ?? 0)) < 0.01 ? [lg.leagueXgf60] : [lg.leagueXgf60, lg.leagueXga60];
@@ -887,6 +900,7 @@
     itemTips(el, items, (i) => {
       const r = rows[i];
       if (kind !== 'moved') {
+        if (!r.shrunk) return [`${r.name}: Rel xGF% ${signed(r.relxgf)}, as observed`, `${r.toi5} min at 5v5 (raw expected goals, not shrunk)`];
         return [`${r.name}: Rel xGF% ${signed(r.relxgf)} shrunk`, `90% range ${signed(r.relxgfLo)} to ${signed(r.relxgfHi)}`, `Observed ${signed(r.relxgfObs)} in ${r.toi5} min at 5v5`];
       }
       const s = players.find((p) => p.playerId === r.playerId && p.window === 'season');
@@ -930,15 +944,35 @@
     el.replaceChildren(...items);
   });
 
-  // ----- While the Overview is open, the Adjusted/Raw switch is hidden and a fixed label stands in its place -----
+  // ----- The Overview's own Adjusted/Raw switch: shown in the header in place of the other tabs' switch while the Overview is open -----
+  // Its setting is the ovxg param ('' = Adjusted, the default; 'raw' = Raw); the other tabs' switch sets xg and never this.
   const ovPanel = document.getElementById('tab-overview');
   const xgField = document.querySelector('.sj-seg[data-group="xg"]')?.closest('.sj-field');
-  const ovLabel = document.getElementById('ov-adj-label');
+  const ovField = document.getElementById('ov-xg-field');
+  const syncOvSeg = (mode = ovAdj() ? 'adj' : 'raw') => {
+    document.querySelectorAll('.sj-seg[data-group="ovxg"] button[data-value]').forEach((b) => {
+      const on = String(b.dataset.value === mode);
+      if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on);
+    });
+    // Words in the Overview's notes for one mode only.
+    document.querySelectorAll('[data-ovxg-only]').forEach((n) => { const off = n.dataset.ovxgOnly !== mode; if (n.hidden !== off) n.hidden = off; });
+  };
+  // The page's shared switch handler presses the button and shows the matching words; nothing to redraw by hand, as the
+  // Overview's calcs re-run on the new param.
+  window.sjSegDraws = Object.assign(window.sjSegDraws || {}, { ovxg: [] });
+  document.querySelector('.sj-seg[data-group="ovxg"]')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    if (!btn) return;
+    const raw = btn.dataset.value === 'raw';
+    dash.setParams({ ovxg: raw ? 'raw' : '' });
+    syncOvSeg(raw ? 'raw' : 'adj');
+  });
   const syncHead = () => {
     if (!ovPanel) return;
     const on = !ovPanel.hidden;
     if (xgField && xgField.hidden !== on) xgField.hidden = on;
-    if (ovLabel && ovLabel.hidden === on) ovLabel.hidden = !on;
+    if (ovField && ovField.hidden === on) ovField.hidden = !on;
   };
   if (ovPanel) new MutationObserver(syncHead).observe(ovPanel, { attributes: true, attributeFilter: ['hidden'] });
   syncHead();
+  syncOvSeg();

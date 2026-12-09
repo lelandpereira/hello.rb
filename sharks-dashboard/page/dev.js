@@ -341,25 +341,26 @@
     fn: (young, hist, norms, players, kv) => devCompsOf(adj(), young, hist, norms, players, kv),
   });
 
-  // ----- The Overview's twins: always Adjusted, whatever the Adjusted/Raw switch says -----
-  const OV = " The Overview's copy: always Adjusted (shrunk, adjusted on-ice xGF%), whatever the Adjusted/Raw switch says.";
+  // ----- The Overview's twins: Adjusted unless the Overview's own switch (ovxg) says Raw -----
+  const ovAdj = () => dash.params().ovxg !== 'raw';
+  const OV = " The Overview's copy: Adjusted (shrunk, adjusted on-ice xGF%) by default, observed when the Overview's own switch is set to Raw; the switch on the other tabs doesn't change it.";
   dash.calc('ovDevYoung', {
     title: 'Young Sharks this season, with estimates (Overview)',
     description: `Every skater 24 or under on February 1 of the season who has played for the Sharks this season, with each Development measure shrunk toward this season's NHL average for the position, a 90% range, and the same on the display scale.${OV}`,
     inputs: ['devNow', 'devPlayers', 'devHistory', 'devNorms', 'kValues', 'games'],
-    fn: (now, players, hist, norms, kv, games) => devYoungOf(true, now, players, hist, norms, kv, games),
+    fn: (now, players, hist, norms, kv, games) => devYoungOf(ovAdj(), now, players, hist, norms, kv, games),
   });
   dash.calc('ovDevPct', {
     title: "Young Sharks' percentiles among every NHL season at the same age (Overview)",
     description: `For each young Shark and measure: where this season's shrunk estimate falls among every NHL skater-season at the same age and position with 200+ minutes at 5-on-5, 2008-09 to 2025-26.${OV}`,
     inputs: ['ovDevYoung', 'devHistory', 'devNorms', 'devPlayers'],
-    fn: (young, hist, norms, players) => devPctOf(true, young, hist, norms, players),
+    fn: (young, hist, norms, players) => devPctOf(ovAdj(), young, hist, norms, players),
   });
   dash.calc('ovDevComps', {
     title: 'Comparables for each young Shark (Overview)',
     description: `For each young Shark, the NHL skaters of the same position whose careers through the same age were most alike, and what the finished ones became at 23 to 27.${OV}`,
     inputs: ['ovDevYoung', 'devHistory', 'devNorms', 'devPlayers', 'kValues'],
-    fn: (young, hist, norms, players, kv) => devCompsOf(true, young, hist, norms, players, kv),
+    fn: (young, hist, norms, players, kv) => devCompsOf(ovAdj(), young, hist, norms, players, kv),
   });
 
   // ----- Shared state: the young Shark and measure the age curves show -----

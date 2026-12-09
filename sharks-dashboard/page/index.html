@@ -7,7 +7,12 @@
     <div class="sj-head-top">
       <p class="sj-eyebrow">San Jose Sharks · <span data-draw="seasonLabel" data-source="seasons">—</span> regular season</p>
       <div class="sj-head-controls">
-        <span class="sj-ov-adj" id="ov-adj-label" tabindex="0" aria-describedby="ov-adj-tip">Adjusted numbers<span class="sj-ov-adj-tip" id="ov-adj-tip" role="tooltip">The Overview always uses adjusted expected goals and shrinks small samples. The switch on the other tabs sets those tabs.</span></span>
+        <div class="sj-field" id="ov-xg-field" title="The Overview's own setting, Adjusted by default; the other tabs keep theirs, Raw by default. Adjusted: MoneyPuck's flurry-, score- and venue-adjusted expected goals, with small samples pulled toward average. Raw: every number as it happened."><span id="ov-xg-label">Numbers</span>
+          <div class="sj-seg" role="group" aria-labelledby="ov-xg-label" data-group="ovxg">
+            <button type="button" data-value="adj" aria-pressed="true">Adjusted</button>
+            <button type="button" data-value="raw" aria-pressed="false">Raw</button>
+          </div>
+        </div>
         <div class="sj-field" hidden title="Raw: every number as it happened. Adjusted: MoneyPuck's adjusted expected goals and shot attempts, with small samples pulled toward average."><span id="xg-mode-label">Numbers</span>
           <div class="sj-seg" role="group" aria-labelledby="xg-mode-label" data-group="xg">
             <button type="button" data-value="adj" aria-pressed="false">Adjusted</button>
@@ -62,7 +67,7 @@
     <section class="sj-section" id="overview-bridge">
       <div class="sj-section-head">
         <h2>Where the goal differential comes from</h2>
-        <p class="sj-note">Goals this season. The parts add up exactly to the actual goal differential: 5v5 chances (adjusted xGF − xGA), finishing (goals − xGF) and goaltending (xGA − goals against), then the power play (5 on 4), the penalty kill (4 on 5) and everything else. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. Point at a row for per-82 and NHL rank.</p>
+        <p class="sj-note">Goals this season. The parts add up exactly to the actual goal differential: 5v5 chances (<span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span> xGF − xGA), finishing (goals − xGF) and goaltending (xGA − goals against), then the power play (5 on 4), the penalty kill (4 on 5) and everything else. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. Point at a row for per-82 and NHL rank.</p>
       </div>
       <div class="sj-chart dash-skeleton" data-draw="ovBridge" data-source="ovBridge" style="min-height: 250px"></div>
     </section>
@@ -70,7 +75,7 @@
     <section class="sj-section" id="overview-trend">
       <div class="sj-section-head">
         <h2>Chances for and against, 10-game rolling</h2>
-        <p class="sj-note">5-on-5 expected goals per 60 minutes, adjusted, over each 10-game window (season to date before game 10). Goal differential by game underneath. Point at the chart for each game.</p>
+        <p class="sj-note">5-on-5 expected goals per 60 minutes, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>, over each 10-game window (season to date before game 10). Goal differential by game underneath. Point at the chart for each game.</p>
       </div>
       <div class="sj-legend">
         <span><i class="sj-sw" data-swatch="shark"></i>xGF/60</span>
@@ -87,9 +92,9 @@
     <section class="sj-section" id="overview-map">
       <div class="sj-section-head">
         <h2>Every team's chances for and against</h2>
-        <p class="sj-note">5-on-5 expected goals for and against per 60 minutes, adjusted. Up and right is better; dashed lines are the league average. Point at a dot for the team and its raw numbers.</p>
+        <p class="sj-note">5-on-5 expected goals for and against per 60 minutes, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>. Up and right is better; dashed lines are the league average. Point at a dot for the team and its <span data-ovxg-only="adj">raw</span><span data-ovxg-only="raw" hidden>adjusted</span> numbers.</p>
       </div>
-      <div class="sj-chart dash-skeleton" data-draw="teamScatter" data-source="ovTeamRates" data-mode="adj" style="min-height: 300px"></div>
+      <div class="sj-chart dash-skeleton" data-draw="teamScatter" data-source="ovTeamRates" data-mode="ov" style="min-height: 300px"></div>
       <div class="sj-axis-caps"><span>↑ Fewer xG against per 60</span><span>More xG for per 60 →</span></div>
       <p class="sj-ov-more"><button type="button" class="sj-linkbtn" data-goto="league-strips">Sharks among NHL teams: all 14 measures →</button></p>
     </section>
@@ -97,7 +102,7 @@
     <section class="sj-section" id="overview-last10">
       <div class="sj-section-head">
         <h2>Last 10 games</h2>
-        <p class="sj-note">Oldest first. Shading is the Sharks' share of expected goals in all situations, adjusted: teal above 55%, red below 45%. ≠ marks a result that went against the xG share. Point at a game for 5-on-5 and all-situation xG.</p>
+        <p class="sj-note">Oldest first. Shading is the Sharks' share of expected goals in all situations, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>: teal above 55%, red below 45%. ≠ marks a result that went against the xG share. Point at a game for 5-on-5 and all-situation xG.</p>
       </div>
       <div class="sj-ov-chips dash-skeleton" role="list" data-draw="ovLast10" data-source="ovLast10"></div>
     </section>
@@ -106,7 +111,7 @@
   <section class="sj-section" id="overview-pulse">
     <div class="sj-section-head">
       <h2>Player pulse</h2>
-      <p class="sj-note">Skaters with 100+ minutes at 5-on-5. Driving and dragging play: relative xGF% (on-ice minus off-ice), shrunk toward the NHL average by how noisy it is over the minutes played. Moved: last-10 changes bigger than game-to-game noise, and PDO outside its luck range. Names open the skater's page.</p>
+      <p class="sj-note">Skaters with 100+ minutes at 5-on-5. Driving and dragging play: relative xGF% (on-ice minus off-ice), <span data-ovxg-only="adj">shrunk toward the NHL average by how noisy it is over the minutes played</span><span data-ovxg-only="raw" hidden>as observed, raw expected goals, nothing shrunk</span>. Moved: last-10 changes bigger than game-to-game noise, and PDO outside its luck range. Names open the skater's page.</p>
     </div>
     <div class="sj-ov-pulse">
       <div class="sj-ov-pgroup">
@@ -127,7 +132,7 @@
   <section class="sj-section" id="overview-young" data-ov-current>
     <div class="sj-section-head">
       <h2>Young core</h2>
-      <p class="sj-note">Sharks 24 or under this season. Best and worst of the seven Development measures by same-age percentile among every NHL season since 2008-09, shrunk; then the closest finished comparable and what that player became. Names open the Development tab.</p>
+      <p class="sj-note">Sharks 24 or under this season. Best and worst of the seven Development measures by same-age percentile among every NHL season since 2008-09, <span data-ovxg-only="adj">shrunk</span><span data-ovxg-only="raw" hidden>as observed</span>; then the closest finished comparable and what that player became. Names open the Development tab.</p>
     </div>
     <ul class="sj-ov-young dash-skeleton" data-draw="ovYoung" data-source="ovYoung"></ul>
   </section>
@@ -1045,7 +1050,7 @@
         <dt>Goals % (GF%)</dt><dd>Share of actual goals. It moves a lot over a few dozen games, so read it next to xGF%.</dd>
         <dt>GF/60, GA/60</dt><dd>Goals scored and allowed per 60 minutes of 5-on-5 play, a team's raw scoring and keeping-it-out-of-the-net rates. Like GF%, they swing with shooting and goaltending luck; xGF/60 and xGA/60 are the steadier versions.</dd>
         <dt>Rel xGF</dt><dd>On-ice xGF% minus the team's xGF% while the player is on the bench, in percentage points. MoneyPuck publishes adjusted expected goals on the ice but not on the bench, so in Adjusted mode the bench figure is the raw one scaled by the team's own adjusted-to-raw ratio over the same games. League percentiles use the same approximation for every skater.</dd>
-        <dt>Adjusted and Raw</dt><dd>The switch at the top sets how every tab but the Overview counts; Raw is the default. The Overview always uses Adjusted, and hides the switch while it is open. Raw shows every number as it happened: MoneyPuck's expected goals and shot attempts as recorded, with nothing pulled toward an average. Adjusted uses MoneyPuck's flurry-, score- and venue-adjusted version. Flurry: a burst of rebounds in a few seconds can't produce more than one goal, so later shots in the burst count for less. Score: teams that trail shoot more and teams that lead sit back, so shots are weighted by the score at the time. Venue: some rinks' scorers log shots closer or farther than others, and home teams get a small edge, so each shot is corrected for where it was taken. Corsi and Fenwick switch to MoneyPuck's score-adjusted attempts. Chances %, goals and everything outside 5-on-5 xG never get MoneyPuck's adjustments. Adjusted mode also pulls skaters', lines' and young Sharks' small samples toward average, with a 90% range (see Shrunk toward average). Sharks and league numbers always use the same setting, and tooltips show the other version of expected goals.</dd>
+        <dt>Adjusted and Raw</dt><dd>The switch at the top sets how every tab but the Overview counts; Raw is the default. The Overview has its own switch in the same place, Adjusted by default, and each keeps its own setting. Raw shows every number as it happened: MoneyPuck's expected goals and shot attempts as recorded, with nothing pulled toward an average. Adjusted uses MoneyPuck's flurry-, score- and venue-adjusted version. Flurry: a burst of rebounds in a few seconds can't produce more than one goal, so later shots in the burst count for less. Score: teams that trail shoot more and teams that lead sit back, so shots are weighted by the score at the time. Venue: some rinks' scorers log shots closer or farther than others, and home teams get a small edge, so each shot is corrected for where it was taken. Corsi and Fenwick switch to MoneyPuck's score-adjusted attempts. Chances %, goals and everything outside 5-on-5 xG never get MoneyPuck's adjustments. Adjusted mode also pulls skaters', lines' and young Sharks' small samples toward average, with a 90% range (see Shrunk toward average). Sharks and league numbers always use the same setting, and tooltips show the other version of expected goals.</dd>
         <dt>Shrunk toward average</dt><dd>Adjusted mode only; Raw shows every number as it happened. A skater with few minutes can post an extreme number by luck. The page pulls each skater's on-ice xGF%, Rel xGF, xGF/60, xGA/60, points/60 and ixG/60 toward the NHL average at the skater's position: shrunk = (minutes × own number + k × average) ÷ (minutes + k). k is the number of 5-on-5 minutes at which half of what we see is real skill and half is noise. It was measured on every NHL skater over 2023-24 to 2025-26 by comparing each skater's odd-numbered games with their even-numbered games: about 320 minutes for a forward's adjusted xGF% and 390 for a defenceman's, 210 and 380 for xGF/60, 480 and 470 for xGA/60, 380 and 1,190 for points/60, 375 and 250 for ixG/60, and 570 and 1,430 for Rel xGF. A defenceman's points and relative numbers take far longer to mean something. Lines and pairings are pulled toward 50% the same way. Faded rows and dots have fewer minutes than k.</dd>
         <dt>90% range</dt><dd>The span that the true number falls in 9 times out of 10, given how much the sample can wobble. For the team's shares it comes from resampling the season's games 2,000 times; for the rolling line, the games in each 10-game window. For skaters and units (Adjusted mode only) it is the shrunk value plus or minus 1.645 times the noise left after shrinking. When two ranges overlap a lot, the numbers aren't clearly different.</dd>
         <dt>Noise arrows and "within noise"</dt><dd>A last-10 number differs from the season figure only enough to count when the gap is bigger than what game-to-game noise produces 9 times in 10. For the team, that is tested by resampling the last 10 games against the rest. For a skater, the noise per minute comes from the same three past seasons used for k, scaled to the skater's minutes in each stretch.</dd>
@@ -2795,9 +2800,10 @@
 
   // ===== Every team's 5v5 chances for and against =====
   // The Team tab's copy reads teamRates and follows the Adjusted/Raw switch and its xG/goals buttons; the Overview's
-  // (data-source="ovTeamRates" data-mode="adj") is always adjusted expected goals.
+  // (data-source="ovTeamRates" data-mode="ov") is always expected goals, Adjusted or Raw by the Overview's own switch (ovxg).
   sjSeason.draw('teamScatter', (el) => {
-    const fixed = el.dataset.mode === 'adj';
+    const fixed = el.dataset.mode === 'ov';
+    const otherLabel = () => (fixed ? (dash.params().ovxg === 'raw' ? 'Adjusted' : 'Raw') : otherXg());
     const d = loaded(el, (el.dataset.source || 'teamRates').replace(/Past$/, ''));
     if (!d) return;
     if (d.status !== 'ok' || !Array.isArray(d.data) || !d.data.length) return message(el, "Team data didn't load.");
@@ -2852,7 +2858,7 @@
         ring.attr('cx', x(r.f)).attr('cy', y(r.a)).attr('r', r.sharks ? 10 : 7.5).attr('visibility', 'visible');
         const [fl, al] = goals ? ['GF/60', 'GA/60'] : ['xGF/60', 'xGA/60'];
         tip.show([`${r.team}`, `${fl} ${r.f.toFixed(2)} · ${al} ${r.a.toFixed(2)}`,
-          r.fo == null ? '' : `${fixed ? 'Raw' : otherXg()}: ${fl} ${r.fo.toFixed(2)} · ${al} ${r.ao.toFixed(2)}`].filter(Boolean), x(r.f), y(r.a));
+          r.fo == null ? '' : `${otherLabel()}: ${fl} ${r.fo.toFixed(2)} · ${al} ${r.ao.toFixed(2)}`].filter(Boolean), x(r.f), y(r.a));
       })
       .on('pointerleave', () => { ring.attr('visibility', 'hidden'); tip.hide(); });
   });

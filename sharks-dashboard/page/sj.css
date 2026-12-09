@@ -439,10 +439,6 @@
   .sj-legend .sj-dev-key-band { width: 14px; height: 10px; background: var(--color-fg-muted); opacity: 0.3; }
 
   /* ===== Overview ===== */
-  .sj-ov-adj { position: relative; display: inline-flex; align-items: center; gap: 6px; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding: 5px 10px; border: 1px dashed var(--color-border-line); border-radius: var(--cds-radius); cursor: help; }
-  .sj-ov-adj:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
-  .sj-ov-adj-tip { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: min(280px, 80vw); padding: var(--cds-pad-sm) var(--cds-pad-md); background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); color: var(--color-fg); line-height: 1.45; visibility: hidden; opacity: 0; transition: opacity .12s; }
-  .sj-ov-adj:hover .sj-ov-adj-tip, .sj-ov-adj:focus .sj-ov-adj-tip, .sj-ov-adj:focus-within .sj-ov-adj-tip { visibility: visible; opacity: 1; }
 
   .sj-ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cds-gap-xl); align-items: start; }
 

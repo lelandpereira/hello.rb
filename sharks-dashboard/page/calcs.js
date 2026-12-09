@@ -1116,71 +1116,75 @@
     fn: (players, leagueNow, leaguePast, gamesNow) => pdoWatchOf(dash.params().season, players, leagueNow, leaguePast, gamesNow),
   });
 
-  // ----- The Overview's twins: always Adjusted -----
-  // The Overview reads expected goals flurry-, score- and venue-adjusted, and shrinks small samples, whatever the
-  // Adjusted/Raw switch says: the switch sets the other tabs. Each twin runs the same code as the calc it is named
-  // after, with Adjusted fixed on; only the season comes from the page.
-  const OV = ' The Overview\'s copy: always Adjusted, whatever the Adjusted/Raw switch says.';
+  // ----- The Overview's twins: Adjusted unless the Overview's own switch says Raw -----
+  // The Overview has its own Adjusted/Raw switch (the ovxg param, Adjusted by default); the switch on the other tabs
+  // (xg, Raw by default) never changes it. Each twin runs the same code as the calc it is named after, with the mode
+  // and the season from the page.
+  const ovAdj = () => dash.params().ovxg !== 'raw';
+  const OV = " The Overview's copy: Adjusted (flurry-, score- and venue-adjusted expected goals, small samples shrunk) by default, raw when the Overview's own switch is set to Raw; the switch on the other tabs doesn't change it.";
   seasonCalc('ovPriors', {
     title: 'Position averages used for shrinkage (Overview)',
     description: `The NHL average for forwards and for defencemen, weighted by 5-on-5 minutes, of each stat the dashboard shrinks: the value a skater with no minutes yet is assumed to have.${OV}`,
     inputs: ['leagueSkaters', 'leagueSkatersArchive', 'league', 'leagueArchive', 'games'],
-    fn: (skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => priorsOf(true, dash.params().season, skatersNow, skatersPast, leagueNow, leaguePast, gamesNow),
+    fn: (skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => priorsOf(ovAdj(), dash.params().season, skatersNow, skatersPast, leagueNow, leaguePast, gamesNow),
   });
   seasonCalc('ovPlayers', {
     title: 'Skater metrics (Overview)',
     description: `Each Sharks skater's 5-on-5 on-ice shares, relative xGF%, PDO and per-60 rates for the season and the team's last 10 games, six of them shrunk toward the NHL position average with a 90% range, and whether each last-10 change is bigger than game-to-game noise.${OV}`,
     inputs: ['skaters', 'skatersArchive', 'skaterGames', 'skaterGamesArchive', 'games', 'gamesArchive', 'edge', 'edgeArchive', 'kValues', 'ovPriors'],
-    fn: (skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => playersOf(true, dash.params().season, skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors),
+    fn: (skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => playersOf(ovAdj(), dash.params().season, skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors),
   });
   seasonCalc('ovSummary', {
     title: 'Team 5-on-5 summary (Overview)',
     description: `Sharks' season and last-10-game 5-on-5 shares, their rank among NHL teams and a 90% range from resampling the Sharks' games (2,000 draws, fixed seed), with whether the last 10 differ from the other games by more than game-to-game noise.${OV}`,
     inputs: ['league', 'leagueArchive', 'games', 'gamesArchive', 'ovPlayers'],
-    fn: (leagueNow, leaguePast, gamesNow, gamesPast, players) => summaryOf(true, dash.params().season, leagueNow, leaguePast, gamesNow, gamesPast, players),
+    fn: (leagueNow, leaguePast, gamesNow, gamesPast, players) => summaryOf(ovAdj(), dash.params().season, leagueNow, leaguePast, gamesNow, gamesPast, players),
   });
   seasonCalc('ovTrend', {
     title: 'Game-by-game 5-on-5 rates (Overview)',
-    description: `Each game's 5-on-5 xGF% and the 10-game rolling 5-on-5 xGF/60 and xGA/60 (expected goals over the window's 5-on-5 ice time), the season's NHL average of each, the final score and goal differential (all situations; MoneyPuck leaves shootout goals out).${OV}`,
+    description: `Each game's 5-on-5 xGF% and the 10-game rolling 5-on-5 xGF/60 and xGA/60 (expected goals over the window's 5-on-5 ice time), the season's NHL average of each, the final score and goal differential (all situations; MoneyPuck leaves shootout goals out), and xgMode, adjusted or raw.${OV}`,
     inputs: ['games', 'gamesArchive', 'league', 'leagueArchive'],
     fn: (gamesNow, gamesPast, leagueNow, leaguePast) => {
-      const rows = trendOf(true, dash.params().season, gamesNow, gamesPast);
+      const adj = ovAdj();
+      const rows = trendOf(adj, dash.params().season, gamesNow, gamesPast);
       if (!rows.length) return rows;
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
       const ev = new Map(gamesNow.concat(gamesPast).filter((g) => g.season === season && g.situation === '5on5').map((g) => [g.gameId, g]));
       const league = leagueNow.concat(leaguePast).filter((t) => t.season === season && t.situation === '5on5');
       const per60 = (n, sec) => (sec > 0 ? Math.round(((n * 3600) / sec) * 100) / 100 : null);
       const sum = (list, k) => list.reduce((t, r) => t + r[k], 0);
-      const leagueXgf60 = per60(sum(league, 'flurryScoreVenueAdjustedxGoalsFor'), sum(league, 'iceTime'));
-      const leagueXga60 = per60(sum(league, 'flurryScoreVenueAdjustedxGoalsAgainst'), sum(league, 'iceTime'));
+      const [XF, XA] = adj ? ['flurryScoreVenueAdjustedxGoalsFor', 'flurryScoreVenueAdjustedxGoalsAgainst'] : ['xGoalsFor', 'xGoalsAgainst'];
+      const leagueXgf60 = per60(sum(league, XF), sum(league, 'iceTime'));
+      const leagueXga60 = per60(sum(league, XA), sum(league, 'iceTime'));
       const list = rows.map((r) => ev.get(r.gameId));
       return rows.map((r, i) => {
         const g = list[i];
         const win = list.slice(Math.max(0, i - 9), i + 1).filter(Boolean);
         return {
           ...r,
-          xgf60: g ? per60(g.flurryScoreVenueAdjustedxGoalsFor, g.iceTime) : null,
-          xga60: g ? per60(g.flurryScoreVenueAdjustedxGoalsAgainst, g.iceTime) : null,
-          xgf60Roll: per60(sum(win, 'flurryScoreVenueAdjustedxGoalsFor'), sum(win, 'iceTime')),
-          xga60Roll: per60(sum(win, 'flurryScoreVenueAdjustedxGoalsAgainst'), sum(win, 'iceTime')),
+          xgf60: g ? per60(g[XF], g.iceTime) : null,
+          xga60: g ? per60(g[XA], g.iceTime) : null,
+          xgf60Roll: per60(sum(win, XF), sum(win, 'iceTime')),
+          xga60Roll: per60(sum(win, XA), sum(win, 'iceTime')),
           rollGames: win.length,
           leagueXgf60,
           leagueXga60,
+          xgMode: adj ? 'adjusted' : 'raw',
         };
       });
     },
   });
   seasonCalc('ovTeamRates', {
     title: 'NHL teams: chances for and against (Overview)',
-    description: `Each NHL team's 5-on-5 expected goals and actual goals, for and against, per 60 minutes (xgf60Other and xga60Other are the raw version).${OV}`,
+    description: `Each NHL team's 5-on-5 expected goals and actual goals, for and against, per 60 minutes (xgf60Other and xga60Other are the other version).${OV}`,
     inputs: ['league', 'leagueArchive', 'games'],
-    fn: (leagueNow, leaguePast, gamesNow) => teamRatesOf(true, dash.params().season, leagueNow, leaguePast, gamesNow),
+    fn: (leagueNow, leaguePast, gamesNow) => teamRatesOf(ovAdj(), dash.params().season, leagueNow, leaguePast, gamesNow),
   });
   seasonCalc('ovStTeam', {
     title: 'Special teams expected goals (Overview)',
-    description: `The Sharks' power-play xGF/60 (5 on 4) and penalty-kill xGA/60 (4 on 5), flurry-, score- and venue-adjusted, their NHL rank, and the league averages.${OV}`,
+    description: `The Sharks' power-play xGF/60 (5 on 4) and penalty-kill xGA/60 (4 on 5), their NHL rank, and the league averages.${OV}`,
     inputs: ['league', 'leagueArchive', 'games'],
-    fn: (leagueNow, leaguePast, gamesNow) => stTeamOf(true, dash.params().season, leagueNow, leaguePast, gamesNow),
+    fn: (leagueNow, leaguePast, gamesNow) => stTeamOf(ovAdj(), dash.params().season, leagueNow, leaguePast, gamesNow),
   });
   seasonCalc('ovPdoWatch', {
     title: 'PDO regression watch (Overview)',
