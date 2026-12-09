@@ -24,6 +24,7 @@ import csv
 import datetime
 import io
 import json
+import math
 import os
 import sys
 import time
@@ -144,6 +145,8 @@ def fetch_json(url):
 SHOT_COLS = [
     "shotID", "game_id", "season", "isPlayoffGame", "teamCode", "homeTeamCode", "awayTeamCode", "isHomeTeam",
     "event", "xGoal", "goalieIdForShot", "homeSkatersOnIce", "awaySkatersOnIce", "homeEmptyNet", "awayEmptyNet",
+    "period", "time", "arenaAdjustedXCord", "arenaAdjustedYCord", "shotType", "shooterPlayerId",
+    "playerPositionThatDidEvent",
 ]
 
 
@@ -179,10 +182,18 @@ def is5v5(s):
     return s["homeSkatersOnIce"] == "5" and s["awaySkatersOnIce"] == "5"
 
 
+def is_home(s):
+    return float(s["isHomeTeam"]) == 1  # written "1" in some seasons' files and "1.0" in others
+
+
+def defending(s):
+    return s["awayTeamCode"] if is_home(s) else s["homeTeamCode"]
+
+
 def goalie_variance(shots):
     """Per goalie: the variance of goals allowed if every unblocked shot they faced went in with
     probability equal to its expected-goal value, sum of xG * (1 - xG). GSAx's luck band is
-    +/- 1.645 * sqrt(this)."""
+    +/- 1.645 * sqrt(this). Like MoneyPuck's season row, it covers every team the goalie played for."""
     var = {}
     for s in shots:
         if s["isPlayoffGame"] == "1" or not s["goalieIdForShot"] or s["goalieIdForShot"] == "0":
@@ -192,6 +203,287 @@ def goalie_variance(shots):
         for sit in ("all", "5on5") if is5v5(s) else ("all",):
             var[(gid, sit)] = var.get((gid, sit), 0.0) + p * (1 - p)
     return var
+
+
+# ---- Shot maps -------------------------------------------------------------------------------
+# Every unblocked attempt is placed with MoneyPuck's arena-adjusted coordinates, flipped so the
+# shooting team attacks toward +x (the net is at x = 89 ft, the blue line at x = 25 ft, y runs
+# across the ice). Blocked attempts are not in the shot file: their location is the block.
+SIGMA = 10.0          # Gaussian kernel width, feet (chosen by split-half reliability of team maps)
+CELL = 2              # grid cell, feet
+GRID_X = (24, 100)    # the offensive zone and the ice behind the net
+GRID_Y = (-43, 43)
+# Zones, as polygons in those coordinates (feet). Public stand-ins, not any tracking company's.
+# Slot: "home plate", from the goal posts out to the faceoff dots, then straight to the tops of the circles.
+SLOT = [(89, -3), (69, -22), (54, -22), (54, 22), (69, 22), (89, 3)]
+# Inner slot: from the posts out to the faceoff-dot line, widening to 11 ft either side of centre.
+INNER = [(89, -3), (69, -11), (69, 11), (89, 3)]
+SHIFT_URL = "https://api.nhle.com/stats/rest/en/shiftcharts?cayenneExp=gameId={gameId}"
+
+
+def place(s):
+    """(x, y) in feet with the shooter attacking +x, from the arena-adjusted coordinates."""
+    x, y = float(s["arenaAdjustedXCord"] or 0), float(s["arenaAdjustedYCord"] or 0)
+    return (round(-x), round(-y)) if x < 0 else (round(x), round(y))
+
+
+def inside(pt, poly):
+    """Point in polygon (ray casting); points on the goal line count as inside."""
+    x, y = pt
+    hit = False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            hit = not hit
+    return hit or (x == 89 and abs(y) <= 3)
+
+
+def zone(pt):
+    return "inner" if inside(pt, INNER) else "slot" if inside(pt, SLOT) else "outside"
+
+
+def own_state(s, shooter=True):
+    """5v5, pp (5 skaters vs 4), pk (4 vs 5) or other, for the shooting team (shooter=True) or the
+    team defending against the shot (shooter=False). Goalies are not counted, as in MoneyPuck."""
+    home, away = s["homeSkatersOnIce"], s["awaySkatersOnIce"]
+    me, them = (home, away) if is_home(s) == shooter else (away, home)
+    return {("5", "5"): "5v5", ("5", "4"): "pp", ("4", "5"): "pk"}.get((me, them), "other")
+
+
+def flurry_adjust(shots):
+    """Set each shot's xgAdj: its xG times the chance that no earlier shot in the same flurry scored.
+    A flurry is a run of the same team's attempts in one game and period, each within 3 seconds of
+    the one before (MoneyPuck's rebound window)."""
+    order = sorted(shots, key=lambda s: (s["game_id"], int(s["period"]), int(s["time"]), s["shotID"]))
+    prev, miss = None, 1.0
+    for s in order:
+        same = (prev is not None and prev["game_id"] == s["game_id"] and prev["period"] == s["period"]
+                and prev["teamCode"] == s["teamCode"] and int(s["time"]) - int(prev["time"]) <= 3)
+        if not same:
+            miss = 1.0
+        p = float(s["xGoal"])
+        s["xgAdj"] = p * miss
+        miss *= 1 - p
+        prev = s
+
+
+def smooth(points, toi_min):
+    """Gaussian-smoothed rates on the grid: per 60 minutes of `toi_min`, per 100 square feet.
+    `points` maps (x, y) to a list of weights; returns one list of cell values per weight,
+    cells row by row from y = -42 up, each row from x = 25 out to x = 99 (cell centres)."""
+    xs = [GRID_X[0] + CELL / 2 + i * CELL for i in range((GRID_X[1] - GRID_X[0]) // CELL)]
+    ys = [GRID_Y[0] + CELL / 2 + j * CELL for j in range((GRID_Y[1] - GRID_Y[0]) // CELL)]
+    k = len(next(iter(points.values()), [0]))
+    grids = [[0.0] * (len(xs) * len(ys)) for _ in range(k)]
+    reach = 3 * SIGMA
+    norm = 100 * 60 / (toi_min * 2 * math.pi * SIGMA ** 2) if toi_min else 0
+    for (px, py), w in points.items():
+        wx = [(i, math.exp(-(x - px) ** 2 / (2 * SIGMA ** 2))) for i, x in enumerate(xs) if abs(x - px) <= reach]
+        wy = [(j, math.exp(-(y - py) ** 2 / (2 * SIGMA ** 2))) for j, y in enumerate(ys) if abs(y - py) <= reach]
+        for j, ey in wy:
+            row = j * len(xs)
+            for i, ex in wx:
+                e = ex * ey
+                for g, v in zip(grids, w):
+                    g[row + i] += v * e
+    return [[round(v * norm, 3) for v in g] for g in grids]
+
+
+def read_shifts(blob):
+    """{playerId: [(start, end), ...]} in game seconds, for every shift in an NHL shift chart."""
+    data = json.loads(blob)["data"]
+    out = {}
+    for d in data:
+        if d.get("typeCode") != 517 or not d.get("startTime") or not d.get("endTime"):
+            continue  # 505 rows are goals, not shifts
+        base = (int(d["period"]) - 1) * 1200
+        mm, ss = d["startTime"].split(":")
+        em, es = d["endTime"].split(":")
+        out.setdefault((str(d["playerId"]), d["teamAbbrev"]), []).append(
+            (base + int(mm) * 60 + int(ss), base + int(em) * 60 + int(es)))
+    return out
+
+
+def build_shots(season, shots, teams, team_games, skater_games, goalie_ids):
+    """The shot-map datasets for one season, and the checks to report."""
+    regular = [s for s in shots if s["isPlayoffGame"] != "1"]
+    for s in regular:  # the shot file's game_id is the NHL's without the season (20001 = 2026020001)
+        s["game_id"] = f"{season}{int(float(s['game_id'])):06d}"
+    flurry_adjust(regular)
+    for s in regular:
+        s["pt"] = place(s)
+        s["zone"] = zone(s["pt"])
+        s["state"] = own_state(s)
+    checks = []
+
+    # Team time on ice by state, minutes (MoneyPuck's own, from its team file).
+    sit = {"5v5": "5on5", "all": "all", "pp": "5on4", "pk": "4on5"}
+    toi = {(r["team"], st): float(r["iceTime"]) / 60 for r in teams for st, s in sit.items() if r["situation"] == s}
+    league_toi = {st: sum(v for (t, s), v in toi.items() if s == st) for st in sit}
+
+    # League grids, by the shooting team's state: 5v5, all, pp (shots on the power play) and sh
+    # (shorthanded shots), each per 60 team-minutes in that state (pp and sh both per 60 of 5-on-4 time).
+    grid_rows = []
+    for state, keep, minutes in (
+        ("5v5", lambda s: s["state"] == "5v5", league_toi["5v5"]),
+        ("all", lambda s: True, league_toi["all"]),
+        ("pp", lambda s: s["state"] == "pp", league_toi["pp"]),
+        ("sh", lambda s: s["state"] == "pk", league_toi["pp"]),
+    ):
+        pts = {}
+        for s in regular:
+            if keep(s):
+                w = pts.setdefault(s["pt"], [0, 0.0, 0.0])
+                w[0] += 1
+                w[1] += s["xgAdj"]
+                w[2] += float(s["xGoal"])
+        att, xg, xgr = smooth(pts, minutes)
+        for metric, values, total in (("att", att, sum(w[0] for w in pts.values())),
+                                      ("xg", xg, sum(w[1] for w in pts.values())),
+                                      ("xgRaw", xgr, sum(w[2] for w in pts.values()))):
+            grid_rows.append({"state": state, "metric": metric, "teamMinutes": round(minutes, 1),
+                              "total": round(total, 2), "sigma": SIGMA, "cell": CELL,
+                              "x0": GRID_X[0], "y0": GRID_Y[0], "nx": (GRID_X[1] - GRID_X[0]) // CELL,
+                              "values": values})
+
+    # Each team's attempts, xG and goals by zone, for and against, in each of its own states.
+    team_rows, by = [], {}
+    for s in regular:
+        g = s["event"] == "GOAL"
+        for team, side, st in ((s["teamCode"], "for", s["state"]),
+                               (defending(s), "against", own_state(s, shooter=False))):
+            for state in ("all", st) if st in sit else ("all",):
+                a = by.setdefault((team, state, side), {})
+                for z in ("", s["zone"]):
+                    for k, v in (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])), ("goals", g)):
+                        key = k + {"": "", "slot": "Slot", "inner": "Inner", "outside": "Outside"}[z]
+                        a[key] = a.get(key, 0) + v
+        if s["playerPositionThatDidEvent"] in ("C", "L", "R", "D"):
+            pos = "NHL defence" if s["playerPositionThatDidEvent"] == "D" else "NHL forwards"
+            for state in ("all", s["state"]) if s["state"] in sit else ("all",):
+                a = by.setdefault((pos, state, "for"), {})
+                for z in ("", s["zone"]):
+                    for k, v in (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])), ("goals", g)):
+                        key = k + {"": "", "slot": "Slot", "inner": "Inner", "outside": "Outside"}[z]
+                        a[key] = a.get(key, 0) + v
+    fields = [f + z for f in ("att", "xg", "xgRaw", "goals") for z in ("", "Slot", "Inner")]
+    for (group, state, side), a in sorted(by.items()):
+        # the slot counts include the inner slot
+        for f in ("att", "xg", "xgRaw", "goals"):
+            a[f + "Slot"] = a.get(f + "Slot", 0) + a.get(f + "Inner", 0)
+        minutes = toi.get((group, state))
+        team_rows.append({"group": group, "state": state, "side": side,
+                          "minutes": None if minutes is None else round(minutes, 2),
+                          **{f: round(a.get(f, 0), 3) for f in fields}})
+
+    # Sharks games: time on ice by state, for per-60 rates over any run of games.
+    game_rows = []
+    for r in team_games:
+        if r["season"] != season:
+            continue
+        row = next((g for g in game_rows if g["gameId"] == r["gameId"]), None)
+        if row is None:
+            row = {"gameId": r["gameId"], "gameDate": iso(r["gameDate"]), "opponent": r["opposingTeam"]}
+            game_rows.append(row)
+        for st, s in sit.items():
+            if r["situation"] == s:
+                row["toi" + st.upper()] = num(r["iceTime"])
+    game_rows.sort(key=lambda g: g["gameDate"])
+
+    # The Sharks' own shots, with the Sharks skaters on the ice at 5-on-5 from the NHL shift charts.
+    sj = [s for s in regular if TEAM in (s["homeTeamCode"], s["awayTeamCode"])]
+    shifts = {}
+    for g in game_rows:
+        try:
+            chart = download(SHIFT_URL.format(gameId=g["gameId"]), 60, read_shifts)
+            mine = {pid: spans for (pid, team), spans in chart.items() if team == TEAM and pid not in goalie_ids}
+            if mine:  # the NHL has no shift chart for some games: an empty list
+                shifts[g["gameId"]] = mine
+        except Exception as e:
+            print(f"{season}: no shift chart for game {g['gameId']}: {e}")
+        g["shifts"] = 1 if g["gameId"] in shifts else 0
+        time.sleep(0.5)  # be gentle with the NHL's API
+    shot_rows, counts = [], {}
+    for s in sorted(sj, key=lambda s: (s["game_id"], int(s["time"]))):
+        mine = s["teamCode"] == TEAM
+        state = own_state(s, shooter=mine)
+        on = None
+        game = shifts.get(s["game_id"])
+        if state == "5v5" and game is not None:
+            t = int(s["time"])
+            on = sorted(pid for pid, spans in game.items() if any(a < t <= b for a, b in spans))
+            counts[len(on)] = counts.get(len(on), 0) + 1
+        x, y = s["pt"]
+        shot_rows.append({
+            "gameId": s["game_id"], "sec": int(s["time"]), "sharks": 1 if mine else 0, "state": state,
+            "x": x, "y": y, "zone": s["zone"],
+            "event": s["event"], "xg": round(float(s["xGoal"]), 4), "xgAdj": round(s["xgAdj"], 4),
+            "shotType": s["shotType"] or None,
+            "shooter": str(int(float(s["shooterPlayerId"]))) if mine and s["shooterPlayerId"] else None,
+            "goalie": (str(int(float(s["goalieIdForShot"]))) if not mine and s["goalieIdForShot"]
+                       and s["goalieIdForShot"] != "0" else None),
+            "onIce": " ".join(on) if on is not None else None,
+        })
+    n5 = sum(counts.values())
+    covered = sum(g["shifts"] for g in game_rows)
+    checks.append(f"{season}: NHL shift charts for {covered} of the Sharks' {len(game_rows)} games"
+                  + (f"; none for {', '.join(g['gameId'] for g in game_rows if not g['shifts'])}"
+                     if covered < len(game_rows) else ""))
+    if n5:
+        checks.append(f"{season}: {counts.get(5, 0) / n5:.1%} of the Sharks' 5-on-5 shots in those games have "
+                      f"exactly five Sharks skaters on the ice ({n5} shots; counts {dict(sorted(counts.items()))})")
+
+    # Checks against MoneyPuck's own totals.
+    mp = {r["situation"]: r for r in teams if r["team"] == TEAM}
+    for state in ("5v5", "all"):
+        for side in ("for", "against"):
+            a = by.get((TEAM, state, side), {})
+            r = mp.get(sit[state])
+            if not r:
+                continue
+            suffix = "For" if side == "for" else "Against"
+            checks.append(
+                f"{season} {state} {side}: shot file {a.get('att', 0)} attempts, {a.get('xgRaw', 0):.1f} xG, "
+                f"{a.get('xg', 0):.1f} flurry xG; MoneyPuck team file {num(r['unblockedShotAttempts' + suffix])}, "
+                f"{float(r['xGoals' + suffix]):.1f}, {float(r['flurryAdjustedxGoals' + suffix]):.1f}")
+    gaps = []
+    for r in teams:
+        if r["situation"] == "all":
+            a = by.get((r["team"], "all", "for"), {})
+            if a and float(r["flurryAdjustedxGoalsFor"]):
+                gaps.append(a["xg"] / float(r["flurryAdjustedxGoalsFor"]) - 1)
+    if gaps:
+        checks.append(f"{season}: flurry-discounted xG vs MoneyPuck's flurry-adjusted xG, all teams, all "
+                      f"situations: mean gap {sum(gaps) / len(gaps):+.1%}, largest {max(gaps, key=abs):+.1%}")
+    # Shift join vs MoneyPuck's on-ice totals, per Sharks skater at 5-on-5, in the games with shift charts.
+    on_ice = {}
+    for s in shot_rows:
+        if s["onIce"]:
+            for pid in s["onIce"].split():
+                o = on_ice.setdefault(pid, [0, 0, 0.0, 0.0])
+                k = 0 if s["sharks"] else 1
+                o[k] += 1
+                o[2 + k] += s["xg"]
+    cols = ("OnIce_F_unblockedShotAttempts", "OnIce_A_unblockedShotAttempts", "OnIce_F_xGoals", "OnIce_A_xGoals")
+    theirs_by = {}
+    for r in skater_games:
+        if r["situation"] == "5on5" and r["gameId"] in shifts:
+            t = theirs_by.setdefault(r["playerId"], [0, 0, 0.0, 0.0, 0])
+            for i, c in enumerate(cols):
+                t[i] += r[c] or 0
+            t[4] += r["icetime"] or 0
+    recon = [(pid, on_ice.get(pid, [0, 0, 0.0, 0.0]), t) for pid, t in theirs_by.items() if t[0] + t[1]]
+    if recon:
+        mine = [sum(o[i] for _, o, _ in recon) for i in range(4)]
+        theirs = [sum(t[i] for _, _, t in recon) for i in range(4)]
+        per = sorted(abs(o[0] + o[1] - t[0] - t[1]) / (t[0] + t[1]) for _, o, t in recon if t[4] >= 6000)
+        checks.append(
+            f"{season} shift join vs MoneyPuck, Sharks skaters at 5-on-5 (sums over skaters): attempts for "
+            f"{mine[0]} vs {theirs[0]} ({mine[0] / theirs[0] - 1:+.1%}), against {mine[1]} vs {theirs[1]} "
+            f"({mine[1] / theirs[1] - 1:+.1%}), xG for {mine[2]:.1f} vs {theirs[2]:.1f} "
+            f"({mine[2] / theirs[2] - 1:+.1%}), xG against {mine[3]:.1f} vs {theirs[3]:.1f} "
+            f"({mine[3] / theirs[3] - 1:+.1%}); per skater with 100+ minutes, median gap in attempts "
+            f"{per[len(per) // 2] if per else 0:.1%}, largest {per[-1] if per else 0:.1%}")
+    return {"shots": shot_rows, "shotGrid": grid_rows, "shotTeams": team_rows, "shotGames": game_rows}, checks
 
 
 def strength(zone_time, code="es"):
@@ -338,6 +630,8 @@ def build_season(season, logs):
                 "opponent": r["opposingTeam"], **pick(r, ["icetime", "xGoals", "goals", "ongoal"]),
             })
     goalie_games.sort(key=lambda g: (g["gameDate"], g["playerId"]))
+    shot_sets, checks = build_shots(season, shots, src["teams"], logs["teamGames"], skater_games,
+                                    {r["playerId"] for r in src["goalies"]})
 
     # Official NHL standings and special teams for all teams.
     season_id = f"{season}{int(season) + 1}"
@@ -371,13 +665,15 @@ def build_season(season, logs):
     out = {
         "skaters": skaters, "goalies": goalies, "games": games, "league": league, "lines": lines,
         "leagueSkaters": league_skaters, "skaterGames": skater_games, "nhlTeams": nhl_teams,
-        "edge": edge, "goalieGames": goalie_games,
+        "edge": edge, "goalieGames": goalie_games, **shot_sets,
     }
     for rows in out.values():
         for row in rows:
             row["season"] = season
     through = games[-1]["gameDate"] if games else "no games yet"
-    return out, through
+    for line in checks:
+        print(line)
+    return out, through, checks
 
 
 NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
@@ -399,6 +695,16 @@ INPUTS = {
     "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + " and "
             + EDGE_ZONE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
     "goalieGames": f"{BASE}/careers/gameByGame/regular/goalies/<playerId>.csv",
+    "shots": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
+             "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' games only, joined to "
+             + SHIFT_URL.replace("{gameId}", "<gameId>") + " for the Sharks skaters on the ice at 5-on-5",
+    "shotGrid": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
+                "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), every regular-season "
+                f"unblocked attempt, per 60 of team time from {BASE}/seasonSummary/<season>/regular/teams.csv",
+    "shotTeams": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
+                 "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip) and "
+                 f"{BASE}/seasonSummary/<season>/regular/teams.csv",
+    "shotGames": f"{BASE}/careers/gameByGame/regular/teams/{TEAM}.csv",
 }
 
 
@@ -413,10 +719,11 @@ def main():
     today = datetime.date.today()
     seasons = args[1:] or [str(today.year if today.month >= 9 else today.year - 1)]
 
-    logs, combined, throughs = {}, {}, []
+    logs, combined, throughs, checks = {}, {}, [], []
     for season in seasons:
-        rows, through = build_season(season, logs)
+        rows, through, season_checks = build_season(season, logs)
         throughs.append(f"{season}: {through}")
+        checks.extend(season_checks)
         for name, part in rows.items():
             combined.setdefault(name, []).extend(part)
         print(f"{season}: games through {through}")
@@ -439,6 +746,11 @@ def main():
             {"label": "Games through", "value": "; ".join(throughs)},
             {"label": "Built", "value": built},
         ]
+        if name.startswith("shot"):
+            meta.append({"label": "Shot-map settings", "value": (
+                f"Gaussian kernel sigma {SIGMA:g} ft on a {CELL} ft grid, x {GRID_X[0]} to {GRID_X[1]} ft, "
+                f"y {GRID_Y[0]} to {GRID_Y[1]} ft (net at x = 89); slot polygon {SLOT}; inner slot {INNER}")})
+            meta.append({"label": "Checks", "value": "\n".join(checks)})
         payload = {"columns": columns, "rows": [[row.get(c) for c in columns] for row in rows], "meta": meta}
         with open(os.path.join(out_dir, f"{name}{suffix}.json"), "w", encoding="utf-8") as f:
             json.dump(payload, f, separators=(",", ":"))
