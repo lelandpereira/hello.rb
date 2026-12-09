@@ -68,7 +68,8 @@
   for (const [f, k] of Object.entries(add)) if (!(f in SJ.KIND)) SJ.KIND[f] = k;
 
   const normMap = (norms) => new Map(norms.map((n) => [n.rowId, n]));
-  const kRow = (kv, m, group) => (m.kv ? kv.find((r) => r.metric === m.kv && r.xg === kvMode(m) && r.pos === group) ?? null : null);
+  // Raw mode pulls nothing in: with no k, shrinkOf returns the value as it happened, with no range.
+  const kRow = (kv, m, group) => (adj() && m.kv ? kv.find((r) => r.metric === m.kv && r.xg === kvMode(m) && r.pos === group) ?? null : null);
   // Pull a season's rate toward the season's NHL average for the position by that stat's noise (k and sigma2 from
   // kValues), with a 90% range: shrunk = (n x observed + k x average) / (n + k), +/- 1.645 x sqrt(sigma2 / (n + k)).
   const shrinkOf = (m, r, norm, kr) => {
@@ -156,8 +157,8 @@
 
   // ----- The young Sharks, this season -----
   dash.calc('devYoung', {
-    title: 'Young Sharks this season, with shrunk estimates',
-    description: "Every skater who has played for the Sharks this season and is still with them (MoneyPuck's team for the season), aged 24 or under on February 1 of the season. For each Development measure: the season's observed value, a shrunk estimate with a 90% range (pulled toward this season's NHL average for the position by the stat's noise, from kValues; time on ice per game is a choice, not a noisy outcome, so it is not shrunk), and the same on the display scale: an era index (100 = this season's NHL average for the position) for rates, percentage points for on-ice xGF% (Adjusted/Raw switch) and relative xGF% (raw: the off-ice side has no adjusted version).",
+    title: 'Young Sharks this season, with estimates',
+    description: "Every skater who has played for the Sharks this season and is still with them (MoneyPuck's team for the season), aged 24 or under on February 1 of the season. For each Development measure: the season's observed value, an estimate (in Adjusted mode, shrunk with a 90% range: pulled toward this season's NHL average for the position by the stat's noise, from kValues; time on ice per game is a choice, not a noisy outcome, so it is not shrunk; in Raw mode, the observed value with no range), and the same on the display scale: an era index (100 = this season's NHL average for the position) for rates, percentage points for on-ice xGF% (Adjusted/Raw switch) and relative xGF% (raw: the off-ice side has no adjusted version).",
     inputs: ['devNow', 'devPlayers', 'devHistory', 'devNorms', 'kValues', 'games'],
     fn: (now, players, hist, norms, kv, games) => {
       const cur = currentSeason(games);
@@ -210,7 +211,7 @@
   };
   dash.calc('devPct', {
     title: "Young Sharks' percentiles among every NHL season at the same age",
-    description: "For each young Shark and measure: where this season's shrunk estimate (display scale) falls among every NHL skater-season at the same age and position with 200+ minutes at 5-on-5, 2008-09 to 2025-26: percentile (share of those seasons below, ties counting half), the percentiles of the two ends of the 90% range, rank (1 = highest), the number of seasons, and the seasons just above and just below.",
+    description: "For each young Shark and measure: where this season's estimate (display scale; shrunk in Adjusted mode, as it happened in Raw) falls among every NHL skater-season at the same age and position with 200+ minutes at 5-on-5, 2008-09 to 2025-26: percentile (share of those seasons below, ties counting half), the percentiles of the two ends of the 90% range, rank (1 = highest), the number of seasons, and the seasons just above and just below.",
     inputs: ['devYoung', 'devHistory', 'devNorms', 'devPlayers'],
     fn: (young, hist, norms, players) => {
       const names = new Map(players.map((p) => [p.playerId, p.name]));
@@ -252,7 +253,7 @@
   const MIN_HALF = 250; // 5-on-5 minutes at which a season's production counts half
   dash.calc('devComps', {
     title: 'Comparables for each young Shark',
-    description: "For each young Shark, the NHL skaters of the same position (forward or defence) whose careers through the same age were most alike, among players whose whole careers are in the data (18 or younger in 2008-09). For each age from 18 to the Shark's age this season, it compares games played (share of the season), time on ice per game (index), and six production measures (5-on-5 primary points/60, all-situation points/60, 5-on-5 ixG/60 and Game Score/GP as era indexes, on-ice and relative xGF%), each season shrunk toward its NHL average and each difference in standard deviations of the seasons at 18 to 24. Production counts in proportion to the smaller of the two players' 5-on-5 minutes that season (half at 250 minutes); games and ice time count in full. The distance is the mean over the ages either played; similarity = 100 x e^(-distance / 4). Finished: 27 or older in 2025-26, with what they became at 23 to 27 from devPlayers. Developing: the closest younger players, whose careers through this age are in the data.",
+    description: "For each young Shark, the NHL skaters of the same position (forward or defence) whose careers through the same age were most alike, among players whose whole careers are in the data (18 or younger in 2008-09). For each age from 18 to the Shark's age this season, it compares games played (share of the season), time on ice per game (index), and six production measures (5-on-5 primary points/60, all-situation points/60, 5-on-5 ixG/60 and Game Score/GP as era indexes, on-ice and relative xGF%), each season shrunk toward its NHL average in Adjusted mode (as it happened in Raw) and each difference in standard deviations of the seasons at 18 to 24. Production counts in proportion to the smaller of the two players' 5-on-5 minutes that season (half at 250 minutes); games and ice time count in full. The distance is the mean over the ages either played; similarity = 100 x e^(-distance / 4). Finished: 27 or older in 2025-26, with what they became at 23 to 27 from devPlayers. Developing: the closest younger players, whose careers through this age are in the data.",
     inputs: ['devYoung', 'devHistory', 'devNorms', 'devPlayers', 'kValues'],
     fn: (young, hist, norms, players, kv) => {
       if (!young.length) return [];
@@ -458,7 +459,7 @@
       return s;
     };
     key.append(
-      item('sj-dev-key-mine', '', `${y.name}: past seasons, this season with its 90% range`),
+      item('sj-dev-key-mine', '', adj() ? `${y.name}: past seasons, this season with its 90% range` : `${y.name}: past seasons and this season`),
       item('sj-dev-key-band', '', `NHL ${y.group === 'D' ? 'defencemen' : 'forwards'}, 10th–90th and 25th–75th percentile, median dashed`),
       ...comps.map((c) => item('', `background: var(${c.color}); height: 3px`, c.name)),
     );
@@ -476,7 +477,7 @@
         lines.push(b && b.n ? `NHL, ${b.n} seasons${b.n < BAND_MIN ? ' (too few for a band)' : ''}: 10th ${fmtDv(m, b.p10)} · 25th ${fmtDv(m, b.p25)} · median ${fmtDv(m, b.p50)} · 75th ${fmtDv(m, b.p75)} · 90th ${fmtDv(m, b.p90)}` : 'No NHL seasons at this age with 200+ minutes');
         const s = mine.find((r) => r.age === age);
         if (s) lines.push(`${y.name}, ${seasonLabel(s.season)}: ${fmtDv(m, s.v[m.k])}${m.index ? ` (raw ${fmtRaw(m, m.raw(s.src))})` : ''} in ${s.gp} GP, ${Math.round(s.t5)} 5v5 min${s.pool ? '' : ' (under 200 min: not in the bands)'}`);
-        if (age === y.age && cur.v != null) lines.push(`${y.name}, this season: ${fmtDv(m, cur.v)} shrunk${cur.lo != null ? `, 90% range ${fmtDv(m, cur.lo)} to ${fmtDv(m, cur.hi)}` : ''}; observed ${fmtDv(m, cur.obs)}${m.index ? ` (raw ${fmtRaw(m, y[m.k])})` : ''}`);
+        if (age === y.age && cur.v != null) lines.push(`${y.name}, this season: ${adj() ? `${fmtDv(m, cur.v)} shrunk${cur.lo != null ? `, 90% range ${fmtDv(m, cur.lo)} to ${fmtDv(m, cur.hi)}` : ''}; observed ${fmtDv(m, cur.obs)}` : fmtDv(m, cur.v)}${m.index ? ` (raw ${fmtRaw(m, y[m.k])})` : ''}`);
         for (const c of comps) {
           const cs = c.pts.find((r) => r.age === age);
           if (cs) lines.push(`${c.name}, ${seasonLabel(cs.season)}: ${fmtDv(m, cs.v[m.k])}${m.index ? ` (raw ${fmtRaw(m, m.raw(cs.src))})` : ''}`);
@@ -586,7 +587,7 @@
         const [px, py] = d3.pointer(e, host);
         tip.show([
           `${r.name} · ${m.label}`,
-          `This season: ${fmtDv(m, y[`${m.k}Idx`])} shrunk${y[`${m.k}IdxLo`] != null ? ` (90% range ${fmtDv(m, y[`${m.k}IdxLo`])} to ${fmtDv(m, y[`${m.k}IdxHi`])})` : ''}, observed ${fmtDv(m, y[`${m.k}IdxObs`])}${m.index ? `, raw ${fmtRaw(m, y[m.k])}` : ''}`,
+          `This season: ${adj() ? `${fmtDv(m, y[`${m.k}Idx`])} shrunk${y[`${m.k}IdxLo`] != null ? ` (90% range ${fmtDv(m, y[`${m.k}IdxLo`])} to ${fmtDv(m, y[`${m.k}IdxHi`])})` : ''}, observed ${fmtDv(m, y[`${m.k}IdxObs`])}` : fmtDv(m, y[`${m.k}Idx`])}${m.index ? `, raw ${fmtRaw(m, y[m.k])}` : ''}`,
           `${ord(r[f])} percentile${r[`${m.k}PctLo`] !== r[f] || r[`${m.k}PctHi`] !== r[f] ? ` (${ord(r[`${m.k}PctLo`])} to ${ord(r[`${m.k}PctHi`])} across the range)` : ''} · rank ${r[`${m.k}Rank`]} of ${r[`${m.k}N`]} ${r.group === 'D' ? 'defence' : 'forward'} seasons at ${r.age}`,
           `Just above: ${r[`${m.k}Above`]}`,
           `Just below: ${r[`${m.k}Below`]}`,

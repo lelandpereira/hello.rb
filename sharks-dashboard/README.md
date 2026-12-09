@@ -82,9 +82,12 @@ python3 sharks-dashboard/fit_k.py kValues.json seasonPlayersSummary_skaters_2023
 
 Fits, for each stat the dashboard shrinks and for forwards and defencemen, the noise constant k and
 the per-minute noise variance from split-half reliability (odd against even games) in MoneyPuck's
-league game-by-game files (mirrored at peter-tanner.com). The dashboard pulls a skater's rate
-toward the position average by (n x observed + k x average) / (n + k), with a 90% range of
-±1.645 x sqrt(sigma2 / (n + k)). The method is in the script's docstring; `kValues` is fixed.
+league game-by-game files (mirrored at peter-tanner.com). In Adjusted mode the dashboard pulls a
+skater's rate toward the position average by (n x observed + k x average) / (n + k), with a 90%
+range of ±1.645 x sqrt(sigma2 / (n + k)); lines and pairings are pulled toward 50% the same way.
+Raw mode pulls nothing in and shows every number as it happened. In both modes the noise variance
+decides whether a last-10 change counts as more than noise. The method is in the script's
+docstring; `kValues` is fixed.
 
 ## build_dev.py: Development tab history (once)
 

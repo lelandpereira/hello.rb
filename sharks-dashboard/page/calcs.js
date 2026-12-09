@@ -100,7 +100,7 @@
 
   seasonCalc('priors', {
     title: 'Position averages used for shrinkage',
-    description: "The NHL average for forwards and for defencemen, weighted by 5-on-5 minutes, of each stat the dashboard shrinks: the value a skater with no minutes yet is assumed to have. On-ice expected goals follow the page's Adjusted/Raw switch.",
+    description: "The NHL average for forwards and for defencemen, weighted by 5-on-5 minutes, of each stat the dashboard shrinks in Adjusted mode: the value a skater with no minutes yet is assumed to have. On-ice expected goals follow the page's Adjusted/Raw switch.",
     inputs: ['leagueSkaters', 'leagueSkatersArchive', 'league', 'leagueArchive', 'games'],
     fn: (skatersNow, skatersPast, leagueNow, leaguePast, gamesNow) => {
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
@@ -150,7 +150,7 @@
 
   seasonCalc('players', {
     title: 'Skater metrics',
-    description: "Each Sharks skater's 5-on-5 on-ice shares, relative xGF%, PDO and per-60 rates, plus all-situation scoring and ice time, for the season and for the team's last 10 games. On-ice expected goals and shot attempts follow the page's Adjusted/Raw switch (both versions are kept). Six stats also get a shrunk estimate with a 90% range, pulled toward the NHL position average by the amount that stat's game-to-game noise calls for, and last-10 rows say whether each change from the season is bigger than that noise. Season rows also carry NHL EDGE's even-strength offensive-zone time and its gap to the NHL average at the skater's position.",
+    description: "Each Sharks skater's 5-on-5 on-ice shares, relative xGF%, PDO and per-60 rates, plus all-situation scoring and ice time, for the season and for the team's last 10 games. On-ice expected goals and shot attempts follow the page's Adjusted/Raw switch (both versions are kept). In Adjusted mode, six stats also get a shrunk estimate with a 90% range, pulled toward the NHL position average by the amount that stat's game-to-game noise calls for; in Raw mode nothing is shrunk. Last-10 rows say whether each change from the season is bigger than that noise. Season rows also carry NHL EDGE's even-strength offensive-zone time and its gap to the NHL average at the skater's position.",
     inputs: ['skaters', 'skatersArchive', 'skaterGames', 'skaterGamesArchive', 'games', 'gamesArchive', 'edge', 'edgeArchive', 'kValues', 'priors'],
     fn: (skatersNow, skatersPast, skaterGamesNow, skaterGamesPast, gamesNow, gamesPast, edgeNow, edgePast, kValues, priors) => {
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
@@ -282,7 +282,7 @@
 
       // Shrinkage: shrunk = (n * observed + k * prior) / (n + k), with n the 5-on-5 minutes in the window,
       // k from split-half reliability (the kValues file) and the prior the NHL average at the position.
-      // 90% range: shrunk +/- 1.645 * sqrt(sigma2 / (n + k)).
+      // 90% range: shrunk +/- 1.645 * sqrt(sigma2 / (n + k)). Adjusted mode only: Raw shows every number as it happened.
       const mode = (metric) => (['xgf', 'xgf60', 'xga60', 'cf', 'ff'].includes(metric) ? (adj ? 'adj' : 'raw') : metric === 'relxgf' ? 'raw' : '');
       const kv = new Map(kValues.map((r) => [`${r.metric}|${r.xg ?? ''}|${r.pos}`, r]));
       const kOf = (metric, group) => kv.get(`${metric}|${mode(metric)}|${group}`);
@@ -293,7 +293,7 @@
         for (const [m, dp] of Object.entries(SHRUNK)) {
           const k = kOf(m, r.group);
           const obs = r[m];
-          if (!k || !pr || obs == null || !(r.toi5 > 0)) { r[`${m}Shr`] = null; r[`${m}Lo`] = null; r[`${m}Hi`] = null; continue; }
+          if (!adj || !k || !pr || obs == null || !(r.toi5 > 0)) { r[`${m}Shr`] = null; r[`${m}Lo`] = null; r[`${m}Hi`] = null; continue; }
           const w = r.toi5 / (r.toi5 + k.k);
           const shr = w * obs + (1 - w) * pr[m];
           const half = 1.645 * Math.sqrt(k.sigma2 / (r.toi5 + k.k));
@@ -517,7 +517,7 @@
 
   seasonCalc('units', {
     title: 'Line and pairing shares',
-    description: "Each Sharks forward line and defence pairing at 5-on-5: its players, minutes together and on-ice shares. Expected goals and shot attempts follow the page's Adjusted/Raw switch. xGF% also gets a shrunk estimate toward 50% with a 90% range, using the skater k for forwards (lines) or defencemen (pairings) and the unit's minutes together.",
+    description: "Each Sharks forward line and defence pairing at 5-on-5: its players, minutes together and on-ice shares. Expected goals and shot attempts follow the page's Adjusted/Raw switch. In Adjusted mode, xGF% also gets a shrunk estimate toward 50% with a 90% range (none in Raw mode), using the skater k for forwards (lines) or defencemen (pairings) and the unit's minutes together.",
     inputs: ['lines', 'linesArchive', 'games', 'kValues'],
     fn: (linesNow, linesPast, gamesNow, kValues) => {
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
@@ -532,7 +532,7 @@
         const toi = Math.round(l.icetime / 60);
         const k = kOf(l.unit);
         const w = k ? (l.icetime / 60) / (l.icetime / 60 + k.k) : null;
-        const shr = k && xgf != null ? w * xgf + (1 - w) * 50 : null;
+        const shr = adj && k && xgf != null ? w * xgf + (1 - w) * 50 : null; // Adjusted mode only
         const half = k ? 1.645 * Math.sqrt(k.sigma2 / (l.icetime / 60 + k.k)) : null;
         return {
           lineId: l.lineId,
@@ -579,7 +579,7 @@
 
   seasonCalc('percentiles', {
     title: 'NHL percentiles',
-    description: "Where each Sharks skater's 5-on-5 numbers rank among NHL forwards or defencemen with 100+ minutes at 5-on-5. On-ice expected goals and shot attempts follow the page's Adjusted/Raw switch for every player alike (relative xGF% scales each team's raw off-ice xG by that team's adjusted/raw ratio, since MoneyPuck publishes no adjusted off-ice numbers). For the six shrunk stats the percentile compares shrunk values with shrunk values; the observed value's percentile is kept as PctObs.",
+    description: "Where each Sharks skater's 5-on-5 numbers rank among NHL forwards or defencemen with 100+ minutes at 5-on-5. On-ice expected goals and shot attempts follow the page's Adjusted/Raw switch for every player alike (relative xGF% scales each team's raw off-ice xG by that team's adjusted/raw ratio, since MoneyPuck publishes no adjusted off-ice numbers). In Adjusted mode, for the six shrunk stats the percentile compares shrunk values with shrunk values and the observed value's percentile is kept as PctObs; in Raw mode every percentile compares values as they happened.",
     inputs: ['leagueSkaters', 'leagueSkatersArchive', 'league', 'leagueArchive', 'games', 'kValues', 'priors'],
     fn: (leagueNow, leaguePast, teamsNow, teamsPast, gamesNow, kValues, priors) => {
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
@@ -629,7 +629,7 @@
           const k = kv.get(`${m}|${mode(m)}|${p.group}`);
           const pr = prior.get(p.group);
           const obs = p.m[m];
-          if (!k || !pr || obs == null) { p.s[m] = null; continue; }
+          if (!adj || !k || !pr || obs == null) { p.s[m] = null; continue; }
           const w = n / (n + k.k);
           const shr = w * obs + (1 - w) * pr[m];
           const half = 1.645 * Math.sqrt(k.sigma2 / (n + k.k));
