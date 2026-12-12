@@ -16,13 +16,13 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 - **Test tools**: `tools/`, which render a copy of the page locally against the data files, so a
   change can be checked before it is published: every printed figure before and after, what each
   tab downloads, and the tooltips. `tools/README.md` says how to run them.
-- **The data files**: 36, uploaded to the artifact. Each one carries, in its own notes, the script
+- **The data files**: 38, uploaded to the artifact. Each one carries, in its own notes, the script
   that built it, its inputs, its seasons and when it was built.
-  - Rebuilt every morning by the daily refresh (18): `skaters`, `goalies`, `games`, `league`, `lines`,
+  - Rebuilt every morning by the daily refresh (19): `skaters`, `goalies`, `games`, `league`, `lines`,
     `leagueSkaters`, `skaterGames`, `goalieGames`, `nhlTeams`, `edge`, `shots`, `shotGrid`,
-    `shotTeams`, `shotGames`, `shotSkaters`, `devNow`, `standingsNow` and `schedule`, all from
-    `build_data.py`.
-  - Built once (17): the first 15 of those again with `Archive` on the end, for 2021-22 through
+    `shotTeams`, `shotGames`, `shotSkaters`, `specialGames`, `devNow`, `standingsNow` and `schedule`,
+    all from `build_data.py`.
+  - Built once (18): the first 16 of those again with `Archive` on the end, for 2021-22 through
     2025-26 (`build_data.py`), and `devHistory` and `devPlayers` (`build_dev.py`).
   - Refit by hand (1): `kValues` (`fit_k.py`).
 - **The daily refresh**: a scheduled task, "Sharks dashboard daily refresh", at 6:59 AM Eastern. It
@@ -38,6 +38,7 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 ```bash
 python3 sharks-dashboard/build_data.py OUT_DIR
 python3 sharks-dashboard/build_data.py OUT_DIR 2021 2022 2023 2024 2025 --suffix Archive
+python3 sharks-dashboard/build_data.py OUT_DIR 2021 2022 2023 2024 2025 --suffix Archive --only specialGames
 ```
 
 The first builds the season under way (MoneyPuck labels seasons by their start year, so 2026 is
@@ -69,6 +70,15 @@ reports. Each shot's class (rebound, rush, off a faceoff, other in-zone) is set 
 Also from the NHL: the official team summary (record, power play, penalty kill, faceoffs) from
 `api.nhle.com`, and from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and
 each Sharks skater's tracking numbers.
+
+`specialGames` holds the Sharks' power play and penalty kill game by game (opportunities, power-play
+goals, times shorthanded, power-play goals against, short-handed goals and time on ice) from the NHL's
+per-game `powerplay` and `penaltykill` reports on `api.nhle.com`, plus one `NHL` row per season: all
+32 teams' season counts summed, for the league average. The Team tab's power play and penalty kill
+tiles draw the 10-game rolling PP% and PK% from it. Summed over a season, the Sharks' rows give the
+NHL's own season PP% and PK% (checked for 2021-22 through 2026-27). `--only specialGames` builds this
+file from the NHL alone, without the MoneyPuck seasons, as the third command above does for the
+`Archive`. If a download fails, the build prints why and skips this file only.
 
 The current-season build also writes `standingsNow` (today's NHL standings: points, games played and the
 NHL's conference, division and wild-card order, for the Overview's playoff line) and `schedule` (the

@@ -9,12 +9,14 @@ the columns the dashboard reads, and writes one JSON file per dataset. It filter
 number is MoneyPuck's own count, so the dashboard's percentages and rates
 can be traced back to these rows.
 
-Usage: python3 build_data.py OUT_DIR [SEASON ...] [--suffix NAME]
+Usage: python3 build_data.py OUT_DIR [SEASON ...] [--suffix NAME] [--only NAME[,NAME]]
 SEASON is MoneyPuck's start year (2026 = the 2026-27 season). Left out, it is
 the season under way: this year from September on, otherwise last year. Give
 several to build them into the same files; every row carries its season.
 --suffix is added to each file name (the dashboard keeps past seasons in
-files ending in "Archive").
+files ending in "Archive"). --only builds just the named files among those that
+come from the NHL's APIs alone (specialGames, standingsNow, schedule), without
+downloading the MoneyPuck seasons.
 
 Files are compact JSON: {"columns": [...], "rows": [[...], ...], "meta": [...]},
 which the dashboard turns back into rows.
@@ -941,6 +943,9 @@ EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{s
 EDGE_TEAM_URL = "https://api-web.nhle.com/v1/edge/team-zone-time-details/{teamId}/{season_id}/2"
 STANDINGS_URL = "https://api-web.nhle.com/v1/standings/now"
 SCHEDULE_URL = "https://api-web.nhle.com/v1/club-schedule-season/{team}/{season_id}"
+NHL_REPORT_URL = ("https://api.nhle.com/stats/rest/en/team/{report}?isAggregate=false&isGame={game}"
+                  "&start={start}&limit=100&sort={sort}&cayenneExp={where}")
+NHL_TEAM_ID = 28  # the Sharks in the NHL's stats API
 
 
 def build_standings(season_id):
@@ -966,6 +971,54 @@ def build_standings(season_id):
     return rows
 
 
+def nhl_report(report, season_id, per_game, team_id=None):
+    """Every row of one of the NHL's team stats reports for a regular season, page by page (100 rows a page):
+    per game (one row per team per game) or per season (one row per team)."""
+    where = f"seasonId={season_id}%20and%20gameTypeId=2" + (f"%20and%20teamId={team_id}" if team_id else "")
+    rows, start = [], 0
+    while True:
+        page = fetch_json(NHL_REPORT_URL.format(report=report, game=str(per_game).lower(), start=start,
+                                                sort="gameId" if per_game else "teamId", where=where))
+        rows.extend(page["data"])
+        start += 100
+        if not page["data"] or start >= page.get("total", 0):
+            return rows
+
+
+def build_special(season):
+    """The Sharks' power play and penalty kill game by game, and the league's totals for the season, from
+    the NHL's official per-game and per-season reports: opportunities, times shorthanded and goals, so the
+    dashboard's PP% and PK% over any run of games is a ratio of the NHL's own counts."""
+    season_id = f"{season}{int(season) + 1}"
+    pp = {r["gameId"]: r for r in nhl_report("powerplay", season_id, True, NHL_TEAM_ID)}
+    pk = {r["gameId"]: r for r in nhl_report("penaltykill", season_id, True, NHL_TEAM_ID)}
+    if set(pp) != set(pk):
+        raise IOError(f"{season}: the power-play and penalty-kill reports list different games")
+    rows = []
+    for gid in sorted(pp, key=lambda g: (pp[g]["gameDate"], g)):
+        a, b = pp[gid], pk[gid]
+        rows.append({
+            "season": season, "team": TEAM, "gameId": gid, "gameDate": a["gameDate"],
+            "opponent": a["opponentTeamAbbrev"], "homeAway": "home" if a["homeRoad"] == "H" else "away",
+            "ppOpportunities": a["ppOpportunities"], "ppGoalsFor": a["powerPlayGoalsFor"],
+            "shGoalsAgainst": a["shGoalsAgainst"], "ppTimeOnIce": a["ppTimeOnIcePerGame"],
+            "timesShorthanded": b["timesShorthanded"], "ppGoalsAgainst": b["ppGoalsAgainst"],
+            "shGoalsFor": b["shGoalsFor"], "pkTimeOnIce": b["pkTimeOnIcePerGame"],
+        })
+    # All 32 teams' season totals, summed: the league's power play (and so its penalty kill) to date.
+    league_pp = nhl_report("powerplay", season_id, False)
+    league_pk = nhl_report("penaltykill", season_id, False)
+    total = lambda part, k: sum(r[k] or 0 for r in part)
+    rows.append({
+        "season": season, "team": "NHL", "teams": len(league_pp), "teamGames": total(league_pp, "gamesPlayed"),
+        "ppOpportunities": total(league_pp, "ppOpportunities"), "ppGoalsFor": total(league_pp, "powerPlayGoalsFor"),
+        "shGoalsAgainst": total(league_pp, "shGoalsAgainst"),
+        "timesShorthanded": total(league_pk, "timesShorthanded"), "ppGoalsAgainst": total(league_pk, "ppGoalsAgainst"),
+        "shGoalsFor": total(league_pk, "shGoalsFor"),
+    })
+    return rows
+
+
 def build_schedule(season_id):
     """The Sharks' regular-season games this season, played and to come: date, puck drop (UTC, with the
     venue's UTC offset and time zone for its local time), home or away, opponent, and the final score."""
@@ -988,6 +1041,10 @@ def build_schedule(season_id):
         })
     rows.sort(key=lambda r: (r["startTimeUTC"] or "", r["gameId"]))
     return rows
+
+
+# Files built from the NHL's APIs alone, which --only can build without the MoneyPuck seasons.
+NHL_ONLY = ("specialGames", "standingsNow", "schedule")
 INPUTS = {
     "skaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
     "goalies": f"{BASE}/seasonSummary/<season>/regular/goalies.csv and the season's shot file, "
@@ -1025,6 +1082,10 @@ INPUTS = {
     "standingsNow": STANDINGS_URL + " (today's standings, current season only)",
     "schedule": SCHEDULE_URL.replace("{team}", TEAM).replace("{season_id}", "<seasonId>")
                 + " (regular-season games only, current season only)",
+    "specialGames": NHL_REPORT_URL.format(report="powerplay", game="true", start="<start>", sort="gameId",
+                                          where=f"seasonId=<seasonId>%20and%20gameTypeId=2%20and%20teamId={NHL_TEAM_ID}")
+                    + " and the same for penaltykill (the Sharks' games), and both with isGame=false for every team "
+                      "(summed into the NHL row)",
     "shotSkaters": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
                    "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' own shots, "
                    f"with 5-on-5 time from {BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
@@ -1038,12 +1099,19 @@ def main():
         i = args.index("--suffix")
         suffix = args[i + 1]
         del args[i:i + 2]
+    only = None
+    if "--only" in args:
+        i = args.index("--only")
+        only = set(args[i + 1].split(","))
+        del args[i:i + 2]
+        if only - set(NHL_ONLY):
+            sys.exit(f"--only takes {', '.join(NHL_ONLY)}")
     out_dir = args[0]
     today = datetime.date.today()
     seasons = args[1:] or [str(today.year if today.month >= 9 else today.year - 1)]
 
     logs, combined, throughs, checks = {"wantDev": not suffix}, {}, [], []
-    for season in seasons:
+    for season in seasons if only is None else []:
         rows, through, season_checks = build_season(season, logs)
         throughs.append(f"{season}: {through}")
         checks.extend(season_checks)
@@ -1056,10 +1124,23 @@ def main():
     if not suffix and len(seasons) == 1:
         season_id = f"{seasons[0]}{int(seasons[0]) + 1}"
         for name, build in (("standingsNow", build_standings), ("schedule", build_schedule)):
+            if only is not None and name not in only:
+                continue
             try:
                 combined[name] = build(season_id)
             except Exception as e:  # noqa: BLE001: report and carry on; the other files don't depend on these
                 print(f"{name}: skipped, not written ({e})")
+    # The Sharks' power play and penalty kill game by game, for every season built. A failure for any season
+    # skips this file only, so it never holds some seasons and not others.
+    special_through = []
+    if only is None or "specialGames" in only:
+        try:
+            combined["specialGames"] = [r for season in seasons for r in build_special(season)]
+            for season in seasons:
+                dates = [r["gameDate"] for r in combined["specialGames"] if r["season"] == season and r.get("gameDate")]
+                special_through.append(f"{season}: {dates[-1] if dates else 'no games yet'}")
+        except Exception as e:  # noqa: BLE001: report and carry on; the other files don't depend on this
+            print(f"specialGames: skipped, not written ({e})")
 
     # Compact JSON: column names once, then one list of values per row.
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
@@ -1077,7 +1158,7 @@ def main():
             {"label": "build_data.py", "value": code, "type": "code", "lang": "python"},
             {"label": "Input", "value": INPUTS[name]},
             {"label": "Seasons", "value": ", ".join(seasons)},
-            {"label": "Games through", "value": "; ".join(throughs)},
+            {"label": "Games through", "value": "; ".join(special_through if name == "specialGames" else throughs)},
         ]
         if name == "games":
             meta.append({"label": "Built", "value": built})
