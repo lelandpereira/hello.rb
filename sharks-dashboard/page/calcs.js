@@ -8,7 +8,7 @@
     scoreAdjustedUnblockedShotAttemptsFor: 'unblockedShotAttemptsFor', scoreAdjustedUnblockedShotAttemptsAgainst: 'unblockedShotAttemptsAgainst',
   };
   // The data files are compact: their column names once, then one list of values per row.
-  for (const id of ['skaters', 'goalies', 'games', 'league', 'lines', 'leagueSkaters', 'skaterGames', 'nhlTeams', 'edge', 'goalieGames', 'skatersArchive', 'goaliesArchive', 'gamesArchive', 'leagueArchive', 'linesArchive', 'leagueSkatersArchive', 'skaterGamesArchive', 'nhlTeamsArchive', 'edgeArchive', 'goalieGamesArchive', 'kValues', 'shots', 'shotsArchive', 'shotGrid', 'shotGridArchive', 'shotTeams', 'shotTeamsArchive', 'shotGames', 'shotGamesArchive', 'shotSkaters', 'shotSkatersArchive', 'devHistory', 'devPlayers', 'devNow']) {
+  for (const id of ['skaters', 'goalies', 'games', 'league', 'lines', 'leagueSkaters', 'skaterGames', 'nhlTeams', 'edge', 'goalieGames', 'skatersArchive', 'goaliesArchive', 'gamesArchive', 'leagueArchive', 'linesArchive', 'leagueSkatersArchive', 'skaterGamesArchive', 'nhlTeamsArchive', 'edgeArchive', 'goalieGamesArchive', 'kValues', 'shots', 'shotsArchive', 'shotGrid', 'shotGridArchive', 'shotTeams', 'shotTeamsArchive', 'shotGames', 'shotGamesArchive', 'shotSkaters', 'shotSkatersArchive', 'devHistory', 'devPlayers', 'devNow', 'specialGames', 'specialGamesArchive']) {
     dash.loader(id, {
       description: "Turns the compact file (its column names, then one list of values per row) back into rows. A file built before the adjusted columns existed has them filled from the raw ones, with xgAdjMissing set on each row so the page can say it is showing raw numbers. No other value changes.",
       fn: ({ answer }) => {
@@ -779,6 +779,43 @@
         row.ozMedian = Math.round(d3.median(zoned, (t) => t.ozEs) * 1000) / 10;
       }
       return [row];
+    },
+  });
+
+  // The power play and penalty kill over the season, from the NHL's per-game counts.
+  seasonCalc('stTrend', {
+    title: 'Power play and penalty kill by game',
+    description: "The Sharks' power play and penalty kill game by game, from the NHL's official per-game counts: power-play opportunities and goals, times shorthanded and power-play goals against. For each game, the 10-game rolling PP% (goals over opportunities) and PK% (1 minus goals against over times shorthanded), season to date before game 10, with the counts behind them, and the NHL's PP% and PK% for the season (all 32 teams' counts summed), which the tiles draw as the reference line.",
+    inputs: ['specialGames', 'specialGamesArchive', 'games'],
+    fn: (gamesNowSt, gamesPastSt, gamesNow) => {
+      const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
+      const rows = gamesNowSt.concat(gamesPastSt).filter((r) => r.season === season);
+      const games = rows.filter((r) => r.team === 'SJS').sort((a, b) => a.gameDate.localeCompare(b.gameDate) || a.gameId - b.gameId);
+      const nhl = rows.find((r) => r.team === 'NHL');
+      const span = 10;
+      const pp = (goals, opps) => (opps > 0 ? Math.round((1000 * goals) / opps) / 10 : null);
+      const pk = (goals, times) => (times > 0 ? Math.round(1000 - (1000 * goals) / times) / 10 : null);
+      const ppRef = nhl ? pp(nhl.ppGoalsFor, nhl.ppOpportunities) : null;
+      const pkRef = nhl ? pk(nhl.ppGoalsAgainst, nhl.timesShorthanded) : null;
+      const sum = (part, k) => part.reduce((t, r) => t + r[k], 0);
+      return games.map((g, i) => {
+        const win = games.slice(Math.max(0, i - span + 1), i + 1);
+        const toDate = games.slice(0, i + 1);
+        const row = {
+          n: i + 1, gameId: g.gameId, date: g.gameDate, opponent: g.opponent, homeAway: g.homeAway,
+          ppOpportunities: g.ppOpportunities, ppGoalsFor: g.ppGoalsFor,
+          timesShorthanded: g.timesShorthanded, ppGoalsAgainst: g.ppGoalsAgainst,
+          windowFrom: i + 2 - win.length,
+          ppRollOpp: sum(win, 'ppOpportunities'), ppRollGoals: sum(win, 'ppGoalsFor'),
+          pkRollTimes: sum(win, 'timesShorthanded'), pkRollGoals: sum(win, 'ppGoalsAgainst'),
+          ppSeason: pp(sum(toDate, 'ppGoalsFor'), sum(toDate, 'ppOpportunities')),
+          pkSeason: pk(sum(toDate, 'ppGoalsAgainst'), sum(toDate, 'timesShorthanded')),
+          ppRef, pkRef,
+        };
+        row.ppRoll = pp(row.ppRollGoals, row.ppRollOpp);
+        row.pkRoll = pk(row.pkRollGoals, row.pkRollTimes);
+        return row;
+      });
     },
   });
 

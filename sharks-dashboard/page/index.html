@@ -216,6 +216,7 @@
         <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="pp" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
         <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="ppRankLabel" data-row="0">—</span> in the NHL</div>
         <div class="sj-kpi-meta">xGF/60 on the PP: <span data-draw="sum" data-source="stTeam" data-field="ppXgf60" data-row="0">—</span> (<span data-draw="sum" data-source="stTeam" data-field="ppXgf60RankLabel" data-row="0">—</span>)</div>
+        <div class="sj-spark" data-draw="spark" data-metric="pp" data-source="stTrend"></div>
       </div>
       <div class="sj-kpi" id="kpi-pk">
         <div class="sj-kpi-label">Penalty kill %</div>
@@ -223,6 +224,7 @@
         <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="pk" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
         <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="pkRankLabel" data-row="0">—</span> in the NHL</div>
         <div class="sj-kpi-meta">xGA/60 on the PK: <span data-draw="sum" data-source="stTeam" data-field="pkXga60" data-row="0">—</span> (<span data-draw="sum" data-source="stTeam" data-field="pkXga60RankLabel" data-row="0">—</span>)</div>
+        <div class="sj-spark" data-draw="spark" data-metric="pk" data-source="stTrend"></div>
       </div>
       <div class="sj-kpi" id="kpi-fo">
         <div class="sj-kpi-label">Faceoff %</div>
@@ -231,6 +233,7 @@
         <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="foRankLabel" data-row="0">—</span> in the NHL</div>
       </div>
     </div>
+    <p class="sj-note">The small line on the power play and penalty kill tiles is the 10-game rolling PP% and PK% (season to date before game 10), from the NHL's per-game counts, with the dashed line at the NHL average for the season. Ten games hold about 30 power plays, so the line moves several points on one or two goals.</p>
   </section>
 
   <section class="sj-section" id="trend-section">
@@ -2488,20 +2491,34 @@
     });
   });
 
+  // The power play and penalty kill tiles draw the 10-game rolling PP% and PK% (calc stTrend) against the NHL's
+  // average for the season; the 5-on-5 tiles draw the rolling share (calc trend) against 50%.
+  const SPARKS = {
+    pp: {
+      what: '10-game rolling power-play %', ref: (r) => r.ppRef,
+      lines: (r) => [`${r.ppRollGoals} goals on ${r.ppRollOpp} power plays`, `Games ${r.windowFrom}–${r.n}`, `NHL average ${r.ppRef.toFixed(1)}%`],
+    },
+    pk: {
+      what: '10-game rolling penalty-kill %', ref: (r) => r.pkRef,
+      lines: (r) => [`${r.pkRollTimes - r.pkRollGoals} of ${r.pkRollTimes} penalties killed`, `Games ${r.windowFrom}–${r.n}`, `NHL average ${r.pkRef.toFixed(1)}%`],
+    },
+  };
   sjSeason.draw('spark', (el) => {
-    const d = sjSeason.data('trend');
+    const d = sjSeason.data((el.dataset.source || 'trend').replace(/Past$/, ''));
     const k = `${el.dataset.metric}Roll`;
+    const spec = SPARKS[el.dataset.metric] || { what: '10-game rolling share by game', ref: () => 50, lines: (r) => [`10 games to game ${r.n}`] };
     const rows = d.status === 'ok' && Array.isArray(d.data) ? d.data.filter((r) => r[k] != null) : [];
-    if (rows.length < 2) { el.replaceChildren(); return; }
+    const ref = rows.length ? spec.ref(rows[0]) : null;
+    if (rows.length < 2 || ref == null) { el.replaceChildren(); return; }
     const W = el.clientWidth || 160;
     const H = 38;
     const pad = 5;
     const x = d3.scaleLinear().domain([rows[0].n, rows[rows.length - 1].n]).range([pad, W - pad]);
     const vals = rows.map((r) => r[k]);
-    const y = d3.scaleLinear().domain([Math.min(40, d3.min(vals)), Math.max(60, d3.max(vals))]).range([H - pad, pad]);
+    const y = d3.scaleLinear().domain([Math.min(ref - 10, d3.min(vals)), Math.max(ref + 10, d3.max(vals))]).range([H - pad, pad]);
     const svg = d3.create('svg').attr('width', W).attr('height', H).attr('viewBox', `0 0 ${W} ${H}`)
-      .attr('role', 'img').attr('aria-label', `10-game rolling share by game, now ${vals[vals.length - 1].toFixed(1)}%`);
-    svg.append('line').attr('class', 'sj-ref').attr('x1', pad).attr('x2', W - pad).attr('y1', y(50)).attr('y2', y(50));
+      .attr('role', 'img').attr('aria-label', `${spec.what}, now ${vals[vals.length - 1].toFixed(1)}%`);
+    svg.append('line').attr('class', 'sj-ref').attr('x1', pad).attr('x2', W - pad).attr('y1', y(ref)).attr('y2', y(ref));
     svg.append('path').attr('d', d3.line().x((r) => x(r.n)).y((r) => y(r[k]))(rows))
       .style('fill', 'none').style('stroke', 'var(--cds-chart-axis)').style('stroke-width', 2).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
     const last = rows[rows.length - 1];
@@ -2515,7 +2532,7 @@
         const [px] = d3.pointer(ev);
         const r = rows.reduce((b, c) => (Math.abs(x(c.n) - px) < Math.abs(x(b.n) - px) ? c : b));
         dot.attr('cx', x(r.n)).attr('cy', y(r[k])).attr('visibility', 'visible');
-        tip.show([`${r[k].toFixed(1)}%`, `10 games to game ${r.n}`], x(r.n), y(r[k]));
+        tip.show([`${r[k].toFixed(1)}%`, ...spec.lines(r)], x(r.n), y(r[k]));
       })
       .on('pointerleave', () => { dot.attr('visibility', 'hidden'); tip.hide(); });
   });
