@@ -1,4 +1,4 @@
-# Sharks Player Dashboard data
+# Sharks dashboard data
 
 Three scripts write the JSON files the dashboard reads. Files are compact JSON (column names once, then
 a list of values per row), which the dashboard turns back into rows. The scripts filter and count;
