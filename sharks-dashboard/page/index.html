@@ -750,12 +750,13 @@
     <div class="sj-grid2">
       <figure class="sj-figure" id="pd-tracking">
         <h3>Skating and tracking</h3>
-        <p class="sj-note">From NHL EDGE, the league's player tracking. Percentiles are EDGE's own, against players at the same position.</p>
+        <p class="sj-note">From NHL EDGE, the league's player tracking. Percentiles are EDGE's own, against players at the same position. Miles/GP is his miles skated divided by games played; EDGE gives no percentile for it.</p>
         <div class="sj-pct" data-source="tracking">
           <div class="sj-pct-row sj-pct-head"><span></span><div class="sj-pct-cells"><span class="sj-pct-val">Value</span><span></span><span class="sj-pct-num">Pctl</span></div></div>
           <div class="sj-pct-row"><span>Top speed (mph)</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="speedMax"></div></div>
           <div class="sj-pct-row"><span>20+ mph bursts</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="bursts20"></div></div>
           <div class="sj-pct-row"><span>Miles skated</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="distance"></div></div>
+          <div class="sj-pct-row"><span>Miles/GP</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="milesPerGame" data-no-pct></div></div>
           <div class="sj-pct-row"><span>Hardest shot (mph)</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="shotSpeed"></div></div>
         </div>
       </figure>
@@ -1748,7 +1749,11 @@
     const num = document.createElement('span');
     num.className = 'sj-pct-num';
     const p = r ? r[`${k}Pct`] : null;
-    if (r && r[k] != null && p != null) {
+    // A row worked out on the page (Miles/GP) has a value but no EDGE percentile: show the value alone.
+    if (r && r[k] != null && el.hasAttribute('data-no-pct')) {
+      val.append(markSpan('tracking', k, byPlayer(r.playerId), fmt(k, r[k])));
+      num.textContent = DASH;
+    } else if (r && r[k] != null && p != null) {
       val.append(markSpan('tracking', k, byPlayer(r.playerId), fmt(k, r[k])));
       const fill = document.createElement('span');
       fill.className = 'sj-pct-fill';
