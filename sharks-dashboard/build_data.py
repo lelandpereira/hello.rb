@@ -683,12 +683,14 @@ def strength(zone_time, code="es"):
     return next((z for z in zone_time.get("zoneTimeDetails") or [] if z.get("strengthCode") == code), {})
 
 
-def edge_row(player, d, zone_time):
-    """Flatten one skater's NHL EDGE skater-detail and skater-zone-time answers into a row.
+def edge_row(player, d, zone_time, distance):
+    """Flatten one skater's NHL EDGE skater-detail, skater-zone-time and skating-distance answers into a row.
     Shares and percentiles are EDGE's own, 0-1; percentiles are against skaters at his position."""
     speed = d.get("skatingSpeed") or {}
     zone = d.get("zoneTimeDetails") or {}
     es = strength(zone_time)
+    # Miles skated per 60 minutes in all situations, and EDGE's percentile for it.
+    dist_all = next((x for x in distance.get("skatingDistanceDetails") or [] if x.get("strengthCode") == "all"), {})
     starts = zone_time.get("zoneStarts") or {}
     def g(o, *path):
         for k in path:
@@ -699,6 +701,7 @@ def edge_row(player, d, zone_time):
         "speedMax": g(speed, "speedMax", "imperial"), "speedMaxPct": g(speed, "speedMax", "percentile"),
         "bursts20": g(speed, "burstsOver20", "value"), "bursts20Pct": g(speed, "burstsOver20", "percentile"),
         "distance": g(d, "totalDistanceSkated", "imperial"), "distancePct": g(d, "totalDistanceSkated", "percentile"),
+        "distancePer60": g(dist_all, "distancePer60", "imperial"), "distancePer60Pct": g(dist_all, "distancePer60", "percentile"),
         "shotSpeed": g(d, "topShotSpeed", "imperial"), "shotSpeedPct": g(d, "topShotSpeed", "percentile"),
         "ozTimeEs": zone.get("offensiveZoneEvPctg"), "ozTimeEsPct": zone.get("offensiveZoneEvPercentile"),
         # Even-strength time split by zone, the league average at his position, and his zone starts.
@@ -907,7 +910,12 @@ def build_season(season, logs):
             except Exception as e:
                 print(f"{season}: no EDGE zone time for {sk['name']}: {e}")
                 zone_time = {}
-            edge.append(edge_row(sk, detail, zone_time))
+            try:
+                distance = fetch_json(EDGE_DISTANCE_URL.format(playerId=sk["playerId"], season_id=season_id))
+            except Exception as e:
+                print(f"{season}: no EDGE skating distance for {sk['name']}: {e}")
+                distance = {}
+            edge.append(edge_row(sk, detail, zone_time, distance))
         except Exception as e:  # a skater with no EDGE data
             print(f"{season}: no EDGE data for {sk['name']}: {e}")
 
@@ -940,6 +948,7 @@ ROW_ORDER = {
 NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
 EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
 EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{season_id}/2"
+EDGE_DISTANCE_URL = "https://api-web.nhle.com/v1/edge/skater-skating-distance-detail/{playerId}/{season_id}/2"
 EDGE_TEAM_URL = "https://api-web.nhle.com/v1/edge/team-zone-time-details/{teamId}/{season_id}/2"
 STANDINGS_URL = "https://api-web.nhle.com/v1/standings/now"
 SCHEDULE_URL = "https://api-web.nhle.com/v1/club-schedule-season/{team}/{season_id}"
@@ -1057,8 +1066,9 @@ INPUTS = {
     "skaterGames": f"{BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
     "nhlTeams": NHL_URL.replace("{season_id}", "<seasonId>") + " and "
                 + EDGE_TEAM_URL.replace("{teamId}", "<teamId>").replace("{season_id}", "<seasonId>"),
-    "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + " and "
-            + EDGE_ZONE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
+    "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + ", "
+            + EDGE_ZONE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + " and "
+            + EDGE_DISTANCE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
     "goalieGames": f"{BASE}/careers/gameByGame/regular/goalies/<playerId>.csv",
     "shots": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
              "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' games only, joined to "

@@ -69,7 +69,8 @@ reports. Each shot's class (rebound, rush, off a faceoff, other in-zone) is set 
 
 Also from the NHL: the official team summary (record, power play, penalty kill, faceoffs) from
 `api.nhle.com`, and from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and
-each Sharks skater's tracking numbers.
+each Sharks skater's tracking numbers (speed, bursts, distance skated and miles per 60, shot speed and
+zone time).
 
 `specialGames` holds the Sharks' power play and penalty kill game by game (opportunities, power-play
 goals, times shorthanded, power-play goals against, short-handed goals and time on ice) from the NHL's
