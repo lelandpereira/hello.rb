@@ -977,7 +977,7 @@ def build_season(season, logs):
     rates, missed = league_burst_rates(season_id, src["skaters"], src["teams"], details)
     for row in edge:
         rate = rates.get(row["playerId"])
-        row["bursts20Per60"] = round(rate[1], 2) if rate else None
+        row["bursts20Per60"] = round(rate[1], 4) if rate else None
         row["bursts20Per60Pct"] = rate_percentile(row["playerId"], rates)
     pools = {g: sum(1 for x in rates.values() if x[0] == g and x[2]) for g in ("F", "D")}
     print(f"{season}: EDGE bursts per 60: burst counts for {len(rates)} NHL skaters ({missed} with none); "
