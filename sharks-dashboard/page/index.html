@@ -750,12 +750,12 @@
     <div class="sj-grid2">
       <figure class="sj-figure" id="pd-tracking">
         <h3>Skating and tracking</h3>
-        <p class="sj-note">From NHL EDGE, the league's player tracking. Percentiles are EDGE's own, against players at the same position. Rates are per 60 minutes of ice time in all situations. EDGE gives no rate for bursts, so Bursts/60 is worked out here and has no percentile.</p>
+        <p class="sj-note">From NHL EDGE, the league's player tracking. Percentiles are EDGE's own, against players at the same position. Rates are per 60 minutes of ice time in all situations. EDGE publishes no burst rate, so Bursts/60 and its percentile are worked out here, ranked against every NHL skater the way EDGE ranks Miles/60.</p>
         <div class="sj-pct" data-source="tracking">
           <div class="sj-pct-row sj-pct-head"><span></span><div class="sj-pct-cells"><span class="sj-pct-val">Value</span><span></span><span class="sj-pct-num">Pctl</span></div></div>
           <div class="sj-pct-row"><span>Top speed (mph)</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="speedMax"></div></div>
           <div class="sj-pct-row"><span>20+ mph bursts</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="bursts20"></div></div>
-          <div class="sj-pct-row"><span>Bursts/60</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="bursts20Per60" data-no-pct></div></div>
+          <div class="sj-pct-row"><span>Bursts/60</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="bursts20Per60"></div></div>
           <div class="sj-pct-row"><span>Miles skated</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="distance"></div></div>
           <div class="sj-pct-row"><span>Miles/60</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="distancePer60"></div></div>
           <div class="sj-pct-row"><span>Hardest shot (mph)</span><div class="sj-pct-cells" data-draw="edgeRow" data-metric="shotSpeed"></div></div>
@@ -1075,7 +1075,7 @@
         <dt>P/60 and iSC/60</dt><dd>Points, and the player's own scoring-chance shots, per 60 minutes at 5-on-5.</dd>
         <dt>TOI/GP</dt><dd>Average ice time per game in all situations, in minutes and seconds.</dd>
         <dt>PP xGF/60, PK xGA/60</dt><dd>Expected goals for per 60 minutes on the power play (5-on-4), and expected goals against per 60 on the penalty kill (4-on-5). Better than PP% and PK% for judging a unit over a few dozen games.</dd>
-        <dt>Top speed, 20+ mph bursts, Bursts/60</dt><dd>From NHL EDGE tracking: the fastest a skater has gone this season, and how many times they have gone over 20 mph. Bursts/60 is that count per 60 minutes of ice time in all situations, worked out here from MoneyPuck's ice time (which matches EDGE's); EDGE publishes no percentile for it.</dd>
+        <dt>Top speed, 20+ mph bursts, Bursts/60</dt><dd>From NHL EDGE tracking: the fastest a skater has gone this season, and how many times they have gone over 20 mph. Bursts/60 is that count per 60 minutes of ice time in all situations, worked out here from MoneyPuck's ice time (which matches EDGE's). EDGE publishes no burst rate, so its percentile is ours, ranked the way EDGE ranks Miles/60: against forwards or defensemen with at least about 5 minutes of ice time per team game, which reproduces EDGE's own Miles/60 percentiles to within half a point.</dd>
         <dt>Miles skated, Miles/60, Miles/GP</dt><dd>Total distance skated this season from NHL EDGE; EDGE's own miles per 60 minutes of ice time in all situations, with its percentile; and the total divided by games played (in the Skaters tab's table).</dd>
         <dt>Hardest shot</dt><dd>The fastest shot speed NHL EDGE has measured for the skater this season.</dd>
         <dt>5v5 OZ time %</dt><dd>Share of even-strength ice time with the puck in the offensive zone, from NHL EDGE puck tracking (the rest is neutral- and defensive-zone time). It's the closest free stand-in for winning the neutral zone with clean entries and exits. Read it beside zone starts, the share of a skater's faceoff shift starts that come in the offensive zone; the Skaters tab's "Against zone starts" view plots the two together. A player who tilts the ice despite few offensive starts is driving play, not being sheltered. The skater table's 5v5 OZ% column is the same number, shaded by its distance from the NHL average at the skater's position.</dd>
@@ -1750,8 +1750,8 @@
     const num = document.createElement('span');
     num.className = 'sj-pct-num';
     const p = r ? r[`${k}Pct`] : null;
-    // A row worked out on the page (Bursts/60) has a value but no EDGE percentile: show the value alone.
-    if (r && r[k] != null && el.hasAttribute('data-no-pct')) {
+    // A value with no percentile (EDGE had none for him) is shown alone.
+    if (r && r[k] != null && p == null) {
       val.append(markSpan('tracking', k, byPlayer(r.playerId), fmt(k, r[k])));
       num.textContent = DASH;
     } else if (r && r[k] != null && p != null) {

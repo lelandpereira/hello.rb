@@ -927,7 +927,7 @@
 
   seasonCalc('tracking', {
     title: 'Skating and tracking',
-    description: "Each Sharks skater's NHL EDGE tracking numbers, with EDGE's league percentile against players at the same position, and the skater's even-strength time in each zone against the NHL average at that position and their rank among Sharks skaters. Miles per 60 and its percentile are EDGE's; 20+ mph bursts per 60 is EDGE's burst count over MoneyPuck's all-situations ice time, and has no percentile.",
+    description: "Each Sharks skater's NHL EDGE tracking numbers, with EDGE's league percentile against players at the same position, and the skater's even-strength time in each zone against the NHL average at that position and their rank among Sharks skaters. Miles per 60 and its percentile are EDGE's. 20+ mph bursts per 60, which EDGE does not publish, is EDGE's burst count over MoneyPuck's all-situations ice time, and its percentile is worked out in the data build against every NHL skater the way EDGE ranks its own per-60 numbers.",
     inputs: ['edge', 'edgeArchive', 'skaters', 'skatersArchive', 'games'],
     fn: (edgeNow, edgePast, skatersNow, skatersPast, gamesNow) => {
       const season = String(dash.params().season || '') || (gamesNow[0] ? gamesNow[0].season : '');
@@ -937,7 +937,6 @@
       const round = (x, dp) => (x == null ? null : Math.round(x * 10 ** dp) / 10 ** dp);
       const pct = (p) => (p == null ? null : Math.round(p * 100));
       const games = new Map(skaters.filter((s) => s.situation === 'all').map((s) => [s.playerId, s.games_played]));
-      const toiSec = new Map(skaters.filter((s) => s.situation === 'all').map((s) => [s.playerId, s.icetime]));
       const zoned = edge.map((e) => e.ozEs ?? e.ozTimeEs).filter((v) => v != null);
       return edge.map((e) => ({
         playerId: e.playerId,
@@ -953,7 +952,8 @@
         milesPerGame: e.distance != null && games.get(e.playerId) ? round(e.distance / games.get(e.playerId), 2) : null,
         distancePer60: round(e.distancePer60, 2),
         distancePer60Pct: pct(e.distancePer60Pct),
-        bursts20Per60: e.bursts20 != null && toiSec.get(e.playerId) > 0 ? round((e.bursts20 * 3600) / toiSec.get(e.playerId), 1) : null,
+        bursts20Per60: round(e.bursts20Per60, 1),
+        bursts20Per60Pct: pct(e.bursts20Per60Pct),
         shotSpeed: round(e.shotSpeed, 1),
         shotSpeedPct: pct(e.shotSpeedPct),
         ozTime: (e.ozEs ?? e.ozTimeEs) == null ? null : round((e.ozEs ?? e.ozTimeEs) * 100, 1),
