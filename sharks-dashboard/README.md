@@ -72,6 +72,18 @@ Also from the NHL: the official team summary (record, power play, penalty kill, 
 each Sharks skater's tracking numbers (speed, bursts, distance skated and miles per 60, shot speed and
 zone time).
 
+EDGE publishes no burst rate, so `edge` also carries `bursts20Per60` (EDGE's burst count over
+MoneyPuck's all-situations ice time, which matches EDGE's own to within a couple of seconds for 95%
+of skaters)
+and `bursts20Per60Pct`, ranked against the league. That takes EDGE's skater detail for every NHL
+skater, about 830 requests, four at a time: roughly a minute of the morning build. The ranking follows
+EDGE's for its own per-60 numbers: forwards and defensemen apart, against the skaters with at least
+4.9 minutes of ice time per game their team has played, as the share of that pool below the skater
+over its size less one. Fitted on every NHL skater's miles per 60, that rule reproduces EDGE's own
+percentiles to an average of 0.07 points in December 2026 and 0.24 points over 2025-26, and gives
+EDGE's own pool sizes. `edgeArchive` got the same two columns from a one-time backfill
+(`add_bursts_per60.py`, kept in the file's notes).
+
 `specialGames` holds the Sharks' power play and penalty kill game by game (opportunities, power-play
 goals, times shorthanded, power-play goals against, short-handed goals and time on ice) from the NHL's
 per-game `powerplay` and `penaltykill` reports on `api.nhle.com`, plus one `NHL` row per season: all

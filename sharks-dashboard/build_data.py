@@ -4,7 +4,8 @@ Downloads MoneyPuck's season-summary and game-by-game CSVs, keeps the
 Sharks' rows (plus league-wide 5-on-5 team and skater tables for ranks and
 percentiles, and each Sharks skater's game log), adds the NHL's official
 team summary, each team's NHL EDGE zone time and each Sharks skater's NHL
-EDGE tracking numbers, keeps only
+EDGE tracking numbers (with every NHL skater's EDGE burst count, to rank
+bursts per 60 against the league), keeps only
 the columns the dashboard reads, and writes one JSON file per dataset. It filters and renames nothing else: every
 number is MoneyPuck's own count, so the dashboard's percentages and rates
 can be traced back to these rows.
@@ -22,6 +23,7 @@ Files are compact JSON: {"columns": [...], "rows": [[...], ...], "meta": [...]},
 which the dashboard turns back into rows.
 """
 
+import concurrent.futures
 import csv
 import datetime
 import gzip
@@ -712,6 +714,58 @@ def edge_row(player, d, zone_time, distance):
     }
 
 
+# NHL EDGE ranks its per-60 numbers (miles per 60) against a qualified pool: the skaters with at least about
+# 4.9 minutes of ice time in all situations per game their team has played, forwards and defensemen apart, a
+# skater's percentile being the share of that pool below him over the pool's size less one. That rule reproduces
+# EDGE's own miles-per-60 percentiles for every NHL skater to within half a point (fitted on December 2026 and
+# on 2025-26), so bursts per 60, which EDGE does not publish, is ranked the same way and reads like EDGE's.
+RATE_POOL_MINUTES_PER_TEAM_GAME = 4.9
+EDGE_WORKERS = 4  # EDGE requests at a time for the league-wide burst counts
+
+
+def league_burst_rates(season_id, skater_rows, team_rows, known):
+    """Every NHL skater's 20+ mph bursts per 60 minutes in all situations: NHL EDGE's season burst count over
+    MoneyPuck's all-situations ice time (the same minutes EDGE counts), whether he is in the qualified pool, and
+    his position group. `known` maps playerId to skater-detail answers already fetched; the rest are fetched,
+    EDGE_WORKERS at a time. Returns ({playerId: (group, rate, qualified)}, number of skaters with no count)."""
+    team_games = {r["team"]: float(r["games_played"]) for r in team_rows if r["situation"] == "all"}
+    most = max(team_games.values(), default=0.0)
+    league = [r for r in skater_rows if r["situation"] == "all" and float(r["icetime"]) > 0]
+
+    def count(pid):
+        d = known.get(pid)
+        if d is None:
+            try:
+                d = fetch_json(EDGE_URL.format(playerId=pid, season_id=season_id))
+            except Exception:  # noqa: BLE001: no EDGE data for him; he is left out of the ranking
+                return None
+        return ((d.get("skatingSpeed") or {}).get("burstsOver20") or {}).get("value")
+
+    with concurrent.futures.ThreadPoolExecutor(EDGE_WORKERS) as pool:
+        counts = list(pool.map(count, [r["playerId"] for r in league]))
+    rates, missed = {}, 0
+    for r, n in zip(league, counts):
+        if n is None:
+            missed += 1
+            continue
+        minutes = float(r["icetime"]) / 60
+        qualified = minutes >= RATE_POOL_MINUTES_PER_TEAM_GAME * team_games.get(r["team"], most)
+        rates[r["playerId"]] = ("D" if r["position"] == "D" else "F", n * 60 / minutes, qualified)
+    return rates, missed
+
+
+def rate_percentile(player_id, rates):
+    """A skater's percentile (0-1) for his rate in `rates` (from league_burst_rates), against the qualified
+    skaters in his position group, as EDGE ranks its per-60 numbers. None if he has no rate."""
+    if player_id not in rates:
+        return None
+    group, rate, _ = rates[player_id]
+    pool = [x for g, x, q in rates.values() if q and g == group]
+    if len(pool) < 2:
+        return None
+    return round(min(1.0, sum(x < rate for x in pool) / (len(pool) - 1)), 4)
+
+
 def team_zone_row(zone_time):
     """One team's even-strength zone time from NHL EDGE, with EDGE's league rank (1 = most)."""
     es = strength(zone_time)
@@ -898,13 +952,13 @@ def build_season(season, logs):
         except Exception as e:
             print(f"{season}: no EDGE zone time for {t['teamFullName']}: {e}")
     # NHL EDGE puck-and-player tracking for each Sharks skater.
-    seen, edge = set(), []
+    seen, edge, details = set(), [], {}
     for sk in skaters:
         if sk["playerId"] in seen:
             continue
         seen.add(sk["playerId"])
         try:
-            detail = fetch_json(EDGE_URL.format(playerId=sk["playerId"], season_id=season_id))
+            detail = details[sk["playerId"]] = fetch_json(EDGE_URL.format(playerId=sk["playerId"], season_id=season_id))
             try:
                 zone_time = fetch_json(EDGE_ZONE_URL.format(playerId=sk["playerId"], season_id=season_id))
             except Exception as e:
@@ -918,6 +972,17 @@ def build_season(season, logs):
             edge.append(edge_row(sk, detail, zone_time, distance))
         except Exception as e:  # a skater with no EDGE data
             print(f"{season}: no EDGE data for {sk['name']}: {e}")
+    # Bursts per 60 and its percentile against the league, which EDGE does not publish: every NHL skater's EDGE
+    # burst count (one request each, EDGE_WORKERS at a time, about a minute), ranked as EDGE ranks per-60 numbers.
+    rates, missed = league_burst_rates(season_id, src["skaters"], src["teams"], details)
+    for row in edge:
+        rate = rates.get(row["playerId"])
+        row["bursts20Per60"] = round(rate[1], 2) if rate else None
+        row["bursts20Per60Pct"] = rate_percentile(row["playerId"], rates)
+    pools = {g: sum(1 for x in rates.values() if x[0] == g and x[2]) for g in ("F", "D")}
+    print(f"{season}: EDGE bursts per 60: burst counts for {len(rates)} NHL skaters ({missed} with none); "
+          f"qualified pool {pools['F']} forwards and {pools['D']} defensemen "
+          f"(at least {RATE_POOL_MINUTES_PER_TEAM_GAME} minutes a team game)")
 
     out = {
         "skaters": skaters, "goalies": goalies, "games": games, "league": league, "lines": lines,
@@ -1068,7 +1133,13 @@ INPUTS = {
                 + EDGE_TEAM_URL.replace("{teamId}", "<teamId>").replace("{season_id}", "<seasonId>"),
     "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + ", "
             + EDGE_ZONE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + " and "
-            + EDGE_DISTANCE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>"),
+            + EDGE_DISTANCE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>")
+            + "; bursts20Per60 is the skater-detail burst count over the all-situations icetime in "
+            f"{BASE}/seasonSummary/<season>/regular/skaters.csv, and bursts20Per60Pct ranks it against every NHL "
+            "skater's (skater-detail for each) the way EDGE ranks its per-60 numbers: forwards and defensemen apart, "
+            f"against those with at least {RATE_POOL_MINUTES_PER_TEAM_GAME} minutes per game their team has played "
+            f"({BASE}/seasonSummary/<season>/regular/teams.csv), as the share of that pool below him over its size "
+            "less one",
     "goalieGames": f"{BASE}/careers/gameByGame/regular/goalies/<playerId>.csv",
     "shots": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
              "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' games only, joined to "
