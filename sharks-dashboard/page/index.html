@@ -954,6 +954,91 @@
     </div>
   </section>
 
+  <section class="sj-section" id="line-danger">
+    <div class="sj-section-head">
+      <h2>Chance quality by line and pairing</h2>
+      <p class="sj-note">How dangerous the chances were, for and against, with each line or pairing on the ice at 5-on-5. MoneyPuck sorts every unblocked shot attempt by its chance of becoming a goal: high danger is 20% or better, medium 8 to 20%, low under 8%. Counts are as they happened, so the Adjusted/Raw switch doesn't change them. The lines and pairings here follow the minimum minutes and the players picked above. High-danger chances are rare, and most lines have only a handful, so read each share with its count and its 90% range.</p>
+    </div>
+    <div class="sj-controls">
+      <label class="sj-field" for="danger-pick">Line or pairing
+        <select id="danger-pick" class="dash-select" data-draw="dangerPick" data-source="unitDanger"></select>
+      </label>
+    </div>
+    <div class="sj-lines-grid">
+      <figure class="sj-figure" id="danger-detail">
+        <div class="sj-figure-head">
+          <h3><span data-draw="dangerTitle">—</span> <span class="sj-h-count" data-draw="dangerMinutes"></span></h3>
+          <div class="sj-legend">
+            <span><i class="sj-sw sj-sw-ok"></i>For</span>
+            <span><i class="sj-sw sj-sw-bad"></i>Against</span>
+            <span><i class="sj-sw sj-sw-dash"></i>NHL average</span>
+          </div>
+        </div>
+        <p class="sj-note">Chances per 60 minutes at each danger level. A For bar past the dashed line means more chances than an average NHL team gets; an Against bar past it, more than an average team allows.</p>
+        <div class="sj-dz-tiers dash-skeleton" data-draw="dangerDetail" data-source="unitDanger dangerNhl"></div>
+        <details class="sj-tableview"><summary>Show as table</summary>
+        <div class="sj-tablewrap dash-skeleton">
+          <table class="sj-table" data-source="unitDanger dangerNhl">
+            <thead><tr>
+              <th data-field="tierName" class="sj-left">Danger</th>
+              <th data-field="dzFor">For</th>
+              <th data-field="dzAgainst">Against</th>
+              <th data-field="dzShare">Share %</th>
+              <th data-field="dzRange">90% range</th>
+              <th data-field="dzFor60">For/60</th>
+              <th data-field="dzAgainst60">Against/60</th>
+              <th data-field="dzNhl60">NHL avg/60</th>
+            </tr></thead>
+            <tbody data-draw="dangerDetailRows"></tbody>
+          </table>
+        </div>
+        </details>
+        <p class="sj-credit">Data: MoneyPuck.com</p>
+      </figure>
+      <figure class="sj-figure sj-units" id="danger-list">
+        <div class="sj-figure-head">
+          <h3 data-draw="dangerListTitle">—</h3>
+          <div class="sj-seg" role="group" aria-label="Danger level" data-group="dangertier">
+            <button type="button" data-value="hi" aria-pressed="true">High</button>
+            <button type="button" data-value="md" aria-pressed="false">Medium</button>
+            <button type="button" data-value="lo" aria-pressed="false">Low</button>
+          </div>
+        </div>
+        <div class="sj-legend">
+          <span><i class="sj-sw sj-sw-dot" data-swatch="shark"></i>Share of the chances</span>
+          <span><i class="sj-sw sj-sw-range"></i>90% range</span>
+          <span><i class="sj-sw sj-sw-dash"></i>50%</span>
+        </div>
+        <div>
+          <div class="sj-dz-row sj-dz-row-head" aria-hidden="true"><span class="sj-u-name" data-draw="dangerListWord">Line</span><span class="sj-u-num">Min</span><span class="sj-u-track" data-draw="dangerScale"></span><span class="sj-u-num">Share</span><span class="sj-u-num">F–A</span></div>
+          <div class="sj-dz-list dash-skeleton" data-draw="dangerList" data-source="unitDanger" role="group" aria-label="Lines by share of chances; pick one to see it in detail"></div>
+        </div>
+        <p class="sj-note">Select a row to see it on the left. Faded rows have fewer than 10 chances at this level, for and against together.</p>
+        <details class="sj-tableview"><summary>Show as table</summary>
+        <div class="sj-tablewrap dash-skeleton">
+          <table class="sj-table sj-sortable" data-source="unitDanger" data-row-key="lineId">
+            <thead><tr>
+              <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Unit</span></button></th>
+              <th data-field="toi" aria-sort="descending"><button type="button"><span class="sj-th-name">Min</span></button></th>
+              <th data-field="hiFor" class="sj-sep"><button type="button"><span class="sj-th-name">High for</span></button></th>
+              <th data-field="hiAgainst"><button type="button"><span class="sj-th-name">High ag.</span></button></th>
+              <th data-field="hiShare"><button type="button"><span class="sj-th-name">High %</span></button></th>
+              <th data-field="mdFor" class="sj-sep"><button type="button"><span class="sj-th-name">Med. for</span></button></th>
+              <th data-field="mdAgainst"><button type="button"><span class="sj-th-name">Med. ag.</span></button></th>
+              <th data-field="mdShare"><button type="button"><span class="sj-th-name">Med. %</span></button></th>
+              <th data-field="loFor" class="sj-sep"><button type="button"><span class="sj-th-name">Low for</span></button></th>
+              <th data-field="loAgainst"><button type="button"><span class="sj-th-name">Low ag.</span></button></th>
+              <th data-field="loShare"><button type="button"><span class="sj-th-name">Low %</span></button></th>
+            </tr></thead>
+            <tbody data-draw="dangerListRows"></tbody>
+          </table>
+        </div>
+        </details>
+        <p class="sj-credit">Data: MoneyPuck.com</p>
+      </figure>
+    </div>
+  </section>
+
   <section class="sj-section" id="special-teams">
     <div class="sj-section-head">
       <h2>Special teams</h2>
@@ -1050,14 +1135,15 @@
       <dl>
         <dt>Corsi % (CF%)</dt><dd>Share of all shot attempts (goals, saves, misses and blocked shots) while the player is on the ice.</dd>
         <dt>Fenwick % (FF%)</dt><dd>The same share, leaving out blocked shots.</dd>
-        <dt>Scoring chances % (SCF%)</dt><dd>Share of unblocked shots that MoneyPuck's model gives at least an 8% chance of scoring (its medium- and high-danger shots). MoneyPuck's high-danger tier alone (20%+) averages only about one shot per team per game at 5-on-5, too few to read as a share, so those counts appear in the player tooltips instead.</dd>
+        <dt>Scoring chances % (SCF%)</dt><dd>Share of unblocked shots that MoneyPuck's model gives at least an 8% chance of scoring (its medium- and high-danger shots). MoneyPuck's high-danger tier alone (20%+) averages only about one shot per team per game at 5-on-5, too few to read as a share over a few games, so those counts appear in the player tooltips; the Lines tab shows each line's high-, medium- and low-danger chances with their counts and a 90% range.</dd>
         <dt>Expected goals % (xGF%)</dt><dd>Share of expected goals. Each shot is weighted by its chance of scoring, from location, shot type, rebounds and rushes. The steadiest single read on who controls play.</dd>
         <dt>Goals % (GF%)</dt><dd>Share of actual goals. It moves a lot over a few dozen games, so read it next to xGF%.</dd>
         <dt>GF/60, GA/60</dt><dd>Goals scored and allowed per 60 minutes of 5-on-5 play, a team's raw scoring and keeping-it-out-of-the-net rates. Like GF%, they swing with shooting and goaltending luck; xGF/60 and xGA/60 are the steadier versions.</dd>
         <dt>Rel xGF</dt><dd>On-ice xGF% minus the team's xGF% while the player is on the bench, in percentage points. MoneyPuck publishes adjusted expected goals on the ice but not on the bench, so in Adjusted mode the bench figure is the raw one scaled by the team's own adjusted-to-raw ratio over the same games. League percentiles use the same approximation for every skater.</dd>
         <dt>Adjusted and Raw</dt><dd>The switch at the top sets how every tab but the Overview counts; Raw is the default. The Overview has its own switch in the same place, Adjusted by default, and each keeps its own setting. Raw shows every number as it happened: MoneyPuck's expected goals and shot attempts as recorded, with nothing pulled toward an average. Adjusted uses MoneyPuck's flurry-, score- and venue-adjusted version. Flurry: a burst of rebounds in a few seconds can't produce more than one goal, so later shots in the burst count for less. Score: teams that trail shoot more and teams that lead sit back, so shots are weighted by the score at the time. Venue: some rinks' scorers log shots closer or farther than others, and home teams get a small edge, so each shot is corrected for where it was taken. Corsi and Fenwick switch to MoneyPuck's score-adjusted attempts. Chances %, goals and everything outside 5-on-5 xG never get MoneyPuck's adjustments. Adjusted mode also pulls skaters', lines' and young Sharks' small samples toward average, with a 90% range (see Shrunk toward average). Sharks and league numbers always use the same setting, and tooltips show the other version of expected goals.</dd>
         <dt>Shrunk toward average</dt><dd>Adjusted mode only; Raw shows every number as it happened. A skater with few minutes can post an extreme number by luck. The page pulls each skater's on-ice xGF%, Rel xGF, xGF/60, xGA/60, points/60 and ixG/60 toward the NHL average at the skater's position: shrunk = (minutes × own number + k × average) ÷ (minutes + k). k is the number of 5-on-5 minutes at which half of what we see is real skill and half is noise. It was measured on every NHL skater over 2023-24 to 2025-26 by comparing each skater's odd-numbered games with their even-numbered games: about 320 minutes for a forward's adjusted xGF% and 390 for a defenceman's, 210 and 380 for xGF/60, 480 and 470 for xGA/60, 380 and 1,190 for points/60, 375 and 250 for ixG/60, and 570 and 1,430 for Rel xGF. A defenceman's points and relative numbers take far longer to mean something. Lines and pairings are pulled toward 50% the same way. Faded rows and dots have fewer minutes than k.</dd>
-        <dt>90% range</dt><dd>The span that the true number falls in 9 times out of 10, given how much the sample can wobble. For the team's shares it comes from resampling the season's games 2,000 times; for the rolling line, the games in each 10-game window. For skaters and units (Adjusted mode only) it is the shrunk value plus or minus 1.645 times the noise left after shrinking. When two ranges overlap a lot, the numbers aren't clearly different.</dd>
+        <dt>High, medium and low danger</dt><dd>MoneyPuck's three tiers of unblocked shot attempts by the chance its model gives each of becoming a goal: high danger 20% or more, medium 8% to 20%, low under 8%. Every unblocked attempt falls in exactly one. The NHL average per 60 is every team's 5-on-5 attempts at that level over every team's 5-on-5 minutes, the same for chances for and against.</dd>
+        <dt>90% range</dt><dd>The span that the true number falls in 9 times out of 10, given how much the sample can wobble. For the team's shares it comes from resampling the season's games 2,000 times; for the rolling line, the games in each 10-game window. For skaters and units (Adjusted mode only) it is the shrunk value plus or minus 1.645 times the noise left after shrinking. For a line's share of high-, medium- or low-danger chances, it comes from the counts alone (a Wilson score interval), in both modes. When two ranges overlap a lot, the numbers aren't clearly different.</dd>
         <dt>Noise arrows and "within noise"</dt><dd>A last-10 number differs from the season figure only enough to count when the gap is bigger than what game-to-game noise produces 9 times in 10. For the team, that is tested by resampling the last 10 games against the rest. For a skater, the noise per minute comes from the same three past seasons used for k, scaled to the skater's minutes in each stretch.</dd>
         <dt>PDO regression watch</dt><dd>For each skater, the range of on-ice PDO an exactly average player would post on the same number of shots for and against, from pure chance at the league's 5-on-5 shooting %. Outside it, the skater's on-ice shooting or goaltending is running hot or cold and will probably drift back.</dd>
         <dt>Shot maps</dt><dd>Built from MoneyPuck's shot file: every unblocked attempt (goals, saves and misses) of the regular season, placed with its arena-adjusted coordinates and flipped so the shooting team always attacks the net at the top. Each attempt is spread over the ice with a Gaussian kernel 10 feet wide (sigma), on a 2-foot grid, and the total is divided by the time on ice at that strength, giving attempts (or expected goals) per 60 minutes per 100 square feet. The NHL map is the same calculation over every team's shots, per 60 team-minutes. A 10-foot kernel was picked because, splitting past seasons' games in half, the Sharks-minus-NHL pattern repeated better than with 6 or 8 feet while still separating the inner slot from the point. Blocked attempts are left out because the shot file records only where they were blocked.</dd>
@@ -1393,7 +1479,7 @@
   });
   const SLIDER_DRAWS = {
     players: () => PLAYER_DRAWS,
-    units: () => ['unitViz', 'unitScale', 'unitCount'],
+    units: () => ['unitViz', 'unitScale', 'unitCount'].concat(window.sjLineDraws || []),
     special: () => ['stBars', 'ppRows', 'pkRows'],
   };
   document.querySelectorAll('input[type="range"][data-redraw]').forEach((input) => {
@@ -2199,23 +2285,28 @@
   };
   const pickedFor = (group) => linePlayerRows().filter((p) => p.group === group && linePick.has(p.playerId));
   const LINE_DRAWS = ['lineChips', 'unitViz', 'unitScale', 'unitCount'];
+  // The chance-quality view (danger.js) adds its drawings here, so the slider and the player picks redraw it too.
+  const lineDraws = () => LINE_DRAWS.concat(window.sjLineDraws || []);
   const syncLineClear = () => {
     document.querySelectorAll('#line-clear').forEach((b) => { b.hidden = linePick.size === 0; });
   };
   document.getElementById('line-clear')?.addEventListener('click', () => {
     linePick.clear();
     syncLineClear();
-    LINE_DRAWS.forEach((n) => sjSeason.draw(n));
+    lineDraws().forEach((n) => sjSeason.draw(n));
   });
   const pickedNames = (picked) => picked.map((p) => p.last).join(' + ');
 
+  // A unit shows when it has the minimum minutes together and every player picked for its group.
+  const unitFilter = (unit) => {
+    const need = pickedFor(unit === 'pairing' ? 'D' : 'F').map((p) => p.playerId);
+    const min = unitMinMinutes();
+    return (u) => u.unit === unit && u.toi >= min && need.every((id) => (u.memberIds ? u.memberIds.split(',') : []).includes(id));
+  };
   const shownUnits = (unit) => {
     const d = sjSeason.data('units');
     if (d.status !== 'ok' || !Array.isArray(d.data)) return null;
-    const need = pickedFor(unit === 'pairing' ? 'D' : 'F').map((p) => p.playerId);
-    const most = d.data.filter((u) => u.unit === unit && u.toi >= unitMinMinutes())
-      .filter((u) => { const ids = u.memberIds ? u.memberIds.split(',') : []; return need.every((id) => ids.includes(id)); })
-      .sort((a, b) => b.toi - a.toi);
+    const most = d.data.filter(unitFilter(unit)).sort((a, b) => b.toi - a.toi);
     const xgOf = (u) => u.xgfShr ?? u.xgf ?? -1;
     return pressed('unitsort', 'toi') === 'xgf' ? most.sort((a, b) => xgOf(b) - xgOf(a)) : most;
   };
@@ -2254,7 +2345,7 @@
         b.addEventListener('click', () => {
           if (linePick.has(p.playerId)) linePick.delete(p.playerId); else linePick.add(p.playerId);
           syncLineClear();
-          LINE_DRAWS.forEach((n) => sjSeason.draw(n));
+          lineDraws().forEach((n) => sjSeason.draw(n));
         });
         chips.append(b);
       }
@@ -3193,9 +3284,10 @@
   });
 
   // Shared with the tab scripts that follow (shots.js).
-  window.sj = { DASH, KIND, fmt, shade, message, makeTip, fillRows, loaded, pressed, markSpan, selectedPlayerId, seasonRows, openTab, tabs, choosePlayer };
+  window.sj = { DASH, KIND, fmt, shade, message, makeTip, fillRows, loaded, pressed, markSpan, selectedPlayerId, seasonRows, openTab, tabs, choosePlayer, sortRows, unitFilter, unitName, unitMinMinutes, pickedFor, pickedNames };
 </script>
 <script src="shots.js"></script>
 <script src="mix.js"></script>
 <script src="dev.js"></script>
 <script src="overview.js"></script>
+<script src="danger.js"></script>

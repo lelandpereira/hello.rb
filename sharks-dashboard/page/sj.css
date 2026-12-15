@@ -507,3 +507,50 @@
     .sj-ov-weight { grid-column: 2; }
     .sj-ov-yrow { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   }
+
+  /* Lines tab: chance quality by line and pairing. Left, one unit per 60 at each danger level against the NHL average;
+     right, every unit of the same kind by its share of the chances at one level (rows reuse the unit list's track). */
+  .sj-sw-range { width: 16px; height: 0; border-radius: 0; background: none; border-top: 1.5px solid var(--sj-shark); opacity: .5; }
+  .sj-dz-tiers { position: relative; display: grid; gap: var(--cds-gap-sm); min-height: 160px; align-content: start; }
+  .sj-dz-tier { display: grid; gap: 8px; padding: 10px 12px 8px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+  .sj-dz-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+  .sj-dz-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .sj-dz-name strong { font-weight: var(--cds-font-weight-medium); }
+  .sj-dz-name span, .sj-dz-share { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .sj-dz-share { font-variant-numeric: tabular-nums; }
+  .sj-dz-share b { font-size: 1.15rem; font-weight: var(--cds-font-weight-medium); color: var(--color-fg); }
+  .sj-dz-bars { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr) 2.8rem; align-items: center; gap: 6px 10px; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .sj-dz-lab { color: var(--color-fg-muted); }
+  .sj-dz-val { text-align: right; color: var(--color-fg); }
+  .sj-dz-track { position: relative; height: 14px; }
+  .sj-dz-track::after { content: ""; position: absolute; left: 0; top: -3px; bottom: -3px; border-left: 1px solid var(--cds-chart-axis); }
+  .sj-dz-bar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; }
+  .sj-dz-for { background: var(--sj-shark); }
+  .sj-dz-against { background: var(--sj-bad); }
+  .sj-dz-ref { position: absolute; top: -3px; bottom: -3px; margin-left: -1px; border-left: 2px dashed var(--cds-chart-reference); z-index: 1; }
+  .sj-dz-axis { position: relative; height: 1.2em; color: var(--color-fg-muted); }
+  .sj-dz-axis > span { position: absolute; top: 0; white-space: nowrap; }
+  .sj-dz-axis-avg { transform: translateX(-50%); }
+  .sj-dz-few .sj-dz-bars { opacity: .55; }
+  .sj-dz-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .sj-dz-list { position: relative; display: grid; min-height: 160px; align-content: start; }
+  .sj-dz-row { display: grid; grid-template-columns: minmax(0, 2fr) 2.2rem minmax(0, 2fr) 2.8rem 4.4rem; align-items: center; gap: var(--cds-gap-xs) var(--cds-gap-md); padding: 8px 4px; border: 0; border-bottom: 1px solid var(--color-border-line); background: transparent; color: inherit; font: inherit; font-size: var(--cds-font-size-body); font-variant-numeric: tabular-nums; text-align: left; width: 100%; box-sizing: border-box; cursor: pointer; }
+  .sj-dz-row-head { cursor: default; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding-block: 0 6px; }
+  .sj-dz-row-head .sj-u-track { height: 1.2em; }
+  .sj-dz-row-head .sj-u-track::before, .sj-dz-row-head .sj-u-track::after { display: none; }
+  .sj-dz-list .sj-dz-row:hover { background: var(--color-panel); }
+  .sj-dz-row[aria-pressed="true"] { background: var(--color-panel); box-shadow: inset 3px 0 0 var(--color-fg); }
+  .sj-dz-row[aria-pressed="true"] .sj-u-name { font-weight: 600; }
+  .sj-dz-row:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+  .sj-dz-min { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .sj-dz-row .sj-u-num { white-space: nowrap; }
+  .sj-dz-fa { font-size: var(--cds-font-size-caption); }
+  .sj-table tr.sj-dz-cur td { font-weight: var(--cds-font-weight-medium); }
+  @container units (max-width: 480px) {
+    .sj-dz-row { grid-template-columns: 2.2rem minmax(0, 1fr) 2.8rem 4.4rem; }
+    .sj-dz-row .sj-u-name { grid-column: 1 / -1; }
+    .sj-dz-row-head .sj-u-name { display: none; }
+  }
+  @container (max-width: 520px) {
+    .sj-dz-bars { grid-template-columns: 3.4rem minmax(0, 1fr) 2.6rem; gap: 6px 8px; }
+  }
