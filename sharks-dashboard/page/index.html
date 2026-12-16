@@ -698,6 +698,41 @@
       <div class="sj-pdzone-strip"><span>All Sharks skaters</span><div class="sj-strip" data-draw="pdZoneStrip" data-source="tracking"></div></div>
       <p class="sj-pdzone-more"><button type="button" class="sj-linkbtn" data-goto="zone-time">Compare every Sharks skater's OZ time →</button></p>
     </figure>
+    <figure class="sj-figure" id="pd-comp">
+      <h3>Who this skater plays against</h3>
+      <p class="sj-note">This skater's 5-on-5 time split by the opposing line on the ice, beside the Sharks as a team, from both teams' NHL shift charts. An opponent's top line is its three forwards with the most 5-on-5 minutes a game, its middle line the next three, its depth the rest. The dashed line carries this skater's top-line share down to the team's bar. The table shows how the Sharks did with them on the ice against each.</p>
+      <div class="sj-pdzone-grid">
+        <div class="sj-pdzone-num sj-qc-num">
+          <div class="sj-kpi-label">5v5 time vs top lines</div>
+          <div class="sj-kpi-value"><span data-draw="pdComp" data-field="qcTop">—</span><span class="sj-kpi-unit">%</span></div>
+          <div class="sj-kpi-meta"><span data-draw="pdComp" data-field="qcTopVsTeam">—</span> points against the Sharks as a team</div>
+          <div class="sj-kpi-meta"><span data-draw="pdComp" data-field="qcTopRank">—</span> most of <span data-draw="pdComp" data-field="qcTopCount">—</span> Sharks skaters with 100+ minutes</div>
+          <div class="sj-kpi-meta">Opposing forwards average <span data-draw="pdComp" data-field="qcOppF">—</span> minutes a game at 5v5</div>
+        </div>
+        <div>
+          <div class="sj-legend">
+            <span><i class="sj-sw sj-qc-sw sj-qc-top"></i>vs top lines</span>
+            <span><i class="sj-sw sj-qc-sw sj-qc-mid"></i>vs middle lines</span>
+            <span><i class="sj-sw sj-qc-sw sj-qc-depth"></i>vs depth</span>
+          </div>
+          <div class="sj-pdzone-bars" data-draw="pdCompBars" data-source="unitComp" role="img" aria-label="This skater's 5-on-5 time against top, middle and depth lines beside the Sharks as a team"></div>
+        </div>
+      </div>
+      <p class="sj-note" data-draw="pdCompNote" hidden></p>
+      <div class="sj-tablewrap dash-skeleton sj-qc-pdtable">
+        <table class="sj-table" data-source="unitComp">
+          <thead><tr>
+            <th data-field="name" class="sj-left">On-ice xGF%</th>
+            <th data-field="qcXgf">All</th>
+            <th data-field="qcXgfTop">vs top</th>
+            <th data-field="qcXgfMid">vs mid</th>
+            <th data-field="qcXgfDepth">vs depth</th>
+          </tr></thead>
+          <tbody data-draw="pdCompXg"></tbody>
+        </table>
+      </div>
+      <p class="sj-pdzone-more"><button type="button" class="sj-linkbtn" data-goto="line-comp">Compare every line, pairing and skater →</button></p>
+    </figure>
     <div class="sj-grid2">
       <figure class="sj-figure" id="pd-percentiles">
         <h3>Against the league</h3>
@@ -1039,6 +1074,61 @@
     </div>
   </section>
 
+  <section class="sj-section" id="line-comp">
+    <div class="sj-section-head">
+      <h2>Quality of competition</h2>
+      <p class="sj-note">Who each line, pairing and skater played against at 5-on-5, and how they did against each. Every opponent's forwards are ranked by their 5-on-5 minutes a game: the three most-used make its top line, the next three its middle line, the rest its depth. Play counts as against a top line when at least two of the opposing forwards on the ice are top-line forwards (depth likewise; middle otherwise). It comes from both teams' NHL shift charts. It describes who they faced; it doesn't adjust anyone's numbers for it. Lines and pairings follow the minimum minutes and the players picked above; skaters need 100+ minutes. Expected goals follow the Adjusted/Raw switch (Adjusted here means flurry-discounted).</p>
+    </div>
+    <div class="sj-controls">
+      <div class="sj-seg" role="group" aria-label="Show" data-group="compunit">
+        <button type="button" data-value="line" aria-pressed="true">Forward lines</button>
+        <button type="button" data-value="pairing" aria-pressed="false">Defence pairings</button>
+        <button type="button" data-value="skater" aria-pressed="false">Skaters</button>
+      </div>
+      <div class="sj-seg" role="group" aria-label="Sort by" data-group="compsort">
+        <button type="button" data-value="toi" aria-pressed="true">Most used</button>
+        <button type="button" data-value="top" aria-pressed="false">Most time vs top lines</button>
+      </div>
+    </div>
+    <figure class="sj-figure sj-units" id="comp-list">
+      <h3>Time against each opposing line, and xGF% against each</h3>
+      <div class="sj-legend">
+        <span><i class="sj-sw sj-qc-sw sj-qc-top"></i>vs top lines</span>
+        <span><i class="sj-sw sj-qc-sw sj-qc-mid"></i>vs middle lines</span>
+        <span><i class="sj-sw sj-qc-sw sj-qc-depth"></i>vs depth</span>
+        <span><i class="sj-sw sj-sw-dash"></i>Sharks overall vs top lines: <span data-draw="compTeam" data-source="unitComp">—</span></span>
+      </div>
+      <div>
+        <div class="sj-qc-row sj-qc-head" aria-hidden="true"><span class="sj-u-name" data-draw="compWord">Line</span><span class="sj-u-num">Min</span><span>Share of 5-on-5 time</span><span class="sj-u-num">vs top</span><span class="sj-qc-xs"><span class="sj-qc-cap">On-ice xGF%</span><span class="sj-qc-x">All</span><span class="sj-qc-x">vs top</span><span class="sj-qc-x">vs mid</span><span class="sj-qc-x">vs depth</span></span></div>
+        <div class="sj-qc-list dash-skeleton" data-draw="compList" data-source="unitComp" role="list" aria-label="Time against each kind of opposing line and xGF% against each"></div>
+      </div>
+      <p class="sj-note">A dark segment that ends past the dashed line means more time against top lines than the Sharks get as a team. xGF% is teal above 50% and red below; faded cells have fewer than 20 minutes behind them. Hover or tap a row for minutes, and for how much the opposing forwards play.</p>
+      <details class="sj-tableview"><summary>Show as table</summary>
+      <div class="sj-tablewrap dash-skeleton">
+        <table class="sj-table sj-sortable" data-source="unitComp" data-row-key="rowId">
+          <thead><tr>
+            <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Name</span></button></th>
+            <th data-field="qcMin"><button type="button"><span class="sj-th-name">Min</span></button></th>
+            <th data-field="qcTop" class="sj-sep"><button type="button"><span class="sj-th-name">% vs top</span></button></th>
+            <th data-field="qcMid"><button type="button"><span class="sj-th-name">% vs mid</span></button></th>
+            <th data-field="qcDepth"><button type="button"><span class="sj-th-name">% vs depth</span></button></th>
+            <th data-field="qcOppF"><button type="button"><span class="sj-th-name">Opp. F min/GP</span></button></th>
+            <th data-field="qcXgf" class="sj-sep"><button type="button"><span class="sj-th-name">xGF%</span></button></th>
+            <th data-field="qcXgfTop"><button type="button"><span class="sj-th-name">xGF% vs top</span></button></th>
+            <th data-field="qcXgfMid"><button type="button"><span class="sj-th-name">vs mid</span></button></th>
+            <th data-field="qcXgfDepth"><button type="button"><span class="sj-th-name">vs depth</span></button></th>
+            <th data-field="qcTopMin" class="sj-sep"><button type="button"><span class="sj-th-name">Min vs top</span></button></th>
+            <th data-field="qcMidMin"><button type="button"><span class="sj-th-name">Min vs mid</span></button></th>
+            <th data-field="qcDepthMin"><button type="button"><span class="sj-th-name">Min vs depth</span></button></th>
+          </tr></thead>
+          <tbody data-draw="compRows"></tbody>
+        </table>
+      </div>
+      </details>
+      <p class="sj-credit">Data: NHL shift charts and time-on-ice reports, MoneyPuck.com</p>
+    </figure>
+  </section>
+
   <section class="sj-section" id="special-teams">
     <div class="sj-section-head">
       <h2>Special teams</h2>
@@ -1143,6 +1233,7 @@
         <dt>Adjusted and Raw</dt><dd>The switch at the top sets how every tab but the Overview counts; Raw is the default. The Overview has its own switch in the same place, Adjusted by default, and each keeps its own setting. Raw shows every number as it happened: MoneyPuck's expected goals and shot attempts as recorded, with nothing pulled toward an average. Adjusted uses MoneyPuck's flurry-, score- and venue-adjusted version. Flurry: a burst of rebounds in a few seconds can't produce more than one goal, so later shots in the burst count for less. Score: teams that trail shoot more and teams that lead sit back, so shots are weighted by the score at the time. Venue: some rinks' scorers log shots closer or farther than others, and home teams get a small edge, so each shot is corrected for where it was taken. Corsi and Fenwick switch to MoneyPuck's score-adjusted attempts. Chances %, goals and everything outside 5-on-5 xG never get MoneyPuck's adjustments. Adjusted mode also pulls skaters', lines' and young Sharks' small samples toward average, with a 90% range (see Shrunk toward average). Sharks and league numbers always use the same setting, and tooltips show the other version of expected goals.</dd>
         <dt>Shrunk toward average</dt><dd>Adjusted mode only; Raw shows every number as it happened. A skater with few minutes can post an extreme number by luck. The page pulls each skater's on-ice xGF%, Rel xGF, xGF/60, xGA/60, points/60 and ixG/60 toward the NHL average at the skater's position: shrunk = (minutes × own number + k × average) ÷ (minutes + k). k is the number of 5-on-5 minutes at which half of what we see is real skill and half is noise. It was measured on every NHL skater over 2023-24 to 2025-26 by comparing each skater's odd-numbered games with their even-numbered games: about 320 minutes for a forward's adjusted xGF% and 390 for a defenceman's, 210 and 380 for xGF/60, 480 and 470 for xGA/60, 380 and 1,190 for points/60, 375 and 250 for ixG/60, and 570 and 1,430 for Rel xGF. A defenceman's points and relative numbers take far longer to mean something. Lines and pairings are pulled toward 50% the same way. Faded rows and dots have fewer minutes than k.</dd>
         <dt>High, medium and low danger</dt><dd>MoneyPuck's three tiers of unblocked shot attempts by the chance its model gives each of becoming a goal: high danger 20% or more, medium 8% to 20%, low under 8%. Every unblocked attempt falls in exactly one. The NHL average per 60 is every team's 5-on-5 attempts at that level over every team's 5-on-5 minutes, the same for chances for and against.</dd>
+        <dt>Quality of competition</dt><dd>Who a line, pairing or skater played against at 5-on-5, from both teams' NHL shift charts (or, for a game with none, the NHL's time-on-ice reports for both teams). Each opponent's forwards are ranked by their 5-on-5 minutes a game this season (MoneyPuck): the three with the most make its top line, the next three its middle line, the rest its depth. The cuts come from forwards who have played at least a quarter of their team's games. A stretch of play counts as against a top line when two or more of the opposing forwards on the ice are top-line forwards, against depth when two or more are depth forwards, and against a middle line otherwise. Opposing defencemen aren't graded. "Opposing forwards average X minutes a game" is the same idea as one number. xGF% against each kind of line uses the 5-on-5 shots in MoneyPuck's shot file, by who was on the ice at the shot's second; in Adjusted mode the expected goals are flurry-discounted. Minutes here are the time the players were on the ice together at 5-on-5 in the shift charts, so they can differ a little from MoneyPuck's minutes together in the lists above. They differ more when a player sometimes lined up at another position (a defenceman used at forward, say), because MoneyPuck counts a line or pairing by where its players lined up. It describes the matchups and doesn't adjust anyone's numbers for them. A traded player is ranked on the team MoneyPuck lists them with now.</dd>
         <dt>90% range</dt><dd>The span that the true number falls in 9 times out of 10, given how much the sample can wobble. For the team's shares it comes from resampling the season's games 2,000 times; for the rolling line, the games in each 10-game window. For skaters and units (Adjusted mode only) it is the shrunk value plus or minus 1.645 times the noise left after shrinking. For a line's share of high-, medium- or low-danger chances, it comes from the counts alone (a Wilson score interval), in both modes. When two ranges overlap a lot, the numbers aren't clearly different.</dd>
         <dt>Noise arrows and "within noise"</dt><dd>A last-10 number differs from the season figure only enough to count when the gap is bigger than what game-to-game noise produces 9 times in 10. For the team, that is tested by resampling the last 10 games against the rest. For a skater, the noise per minute comes from the same three past seasons used for k, scaled to the skater's minutes in each stretch.</dd>
         <dt>PDO regression watch</dt><dd>For each skater, the range of on-ice PDO an exactly average player would post on the same number of shots for and against, from pure chance at the league's 5-on-5 shooting %. Outside it, the skater's on-ice shooting or goaltending is running hot or cold and will probably drift back.</dd>
@@ -1694,7 +1785,9 @@
   };
   const byRow = (rowId) => `rowId=${encodeURIComponent(rowId)}`;
   const byPlayer = (playerId) => `playerId=${encodeURIComponent(playerId)}`;
-  const redrawPlayerPage = () => PD_DRAWS.forEach((n) => sjSeason.draw(n));
+  // The competition view (competition.js) adds its drawings here.
+  const pdDraws = () => PD_DRAWS.concat(window.sjPdDraws || []);
+  const redrawPlayerPage = () => pdDraws().forEach((n) => sjSeason.draw(n));
   // Open a skater's page from another tab (the Development tab's button).
   const choosePlayer = (id) => {
     chosenPlayer = id;
@@ -1741,7 +1834,7 @@
     sel.value = keep ?? '';
     sel.onchange = () => {
       chosenPlayer = sel.value || null;
-      PD_DRAWS.filter((n) => n !== 'playerPick').forEach((n) => sjSeason.draw(n));
+      pdDraws().filter((n) => n !== 'playerPick').forEach((n) => sjSeason.draw(n));
     };
   });
 
@@ -3291,3 +3384,4 @@
 <script src="dev.js"></script>
 <script src="overview.js"></script>
 <script src="danger.js"></script>
+<script src="competition.js"></script>

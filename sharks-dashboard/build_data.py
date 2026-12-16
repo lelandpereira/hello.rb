@@ -5,7 +5,9 @@ Sharks' rows (plus league-wide 5-on-5 team and skater tables for ranks and
 percentiles, and each Sharks skater's game log), adds the NHL's official
 team summary, each team's NHL EDGE zone time and each Sharks skater's NHL
 EDGE tracking numbers (with every NHL skater's EDGE burst count, to rank
-bursts per 60 against the league), keeps only
+bursts per 60 against the league), each Sharks skater's, line's and
+pairing's 5-on-5 time against opponents' top, middle and depth lines (quality of
+competition, from both teams' NHL shift charts), keeps only
 the columns the dashboard reads, and writes one JSON file per dataset. It filters and renames nothing else: every
 number is MoneyPuck's own count, so the dashboard's percentages and rates
 can be traced back to these rows.
@@ -437,7 +439,180 @@ def toi_report_shifts(game_id, season, goalie_ids):
             if roster[n][1] != "G" and roster[n][0] not in goalie_ids}
 
 
-def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, league_skaters):
+def toi_report_both(game_id, season):
+    """Both teams' shifts in one game, goalies included, {(playerId, team): [(start, end), ...]} as read_shifts
+    gives them, from the NHL's two HTML time-on-ice reports (home and visitor) and the game's roster."""
+    pbp = download(PBP_URL.format(gameId=game_id), 60, json.loads)
+    out = {}
+    for side, key in (("H", "homeTeam"), ("V", "awayTeam")):
+        team = pbp[key]
+        roster = {r["sweaterNumber"]: str(r["playerId"]) for r in pbp["rosterSpots"] if r["teamId"] == team["id"]}
+        time.sleep(0.5)
+        url = TOI_URL.format(season=season, next=int(season) + 1, side=side, game=game_id[4:])
+        by_number = download(url, 60, read_toi_report)
+        unknown = sorted(n for n in by_number if n not in roster)
+        if unknown:
+            raise IOError(f"sweater numbers not on the game's roster: {unknown}")
+        for n, spans in by_number.items():
+            out[(roster[n], team["abbrev"])] = spans
+    return out
+
+
+# Quality of competition. Each team's forwards are ranked by 5-on-5 ice time per game (MoneyPuck's season totals,
+# each forward on the team MoneyPuck lists them with): the top three are its top-line forwards, the next three the
+# middle, the rest depth. The cuts come from the forwards who have played at least a quarter of their team's games
+# (at most 5 games); a forward with fewer games is placed by the same cuts.
+COMP_TOP, COMP_MID = 3, 6
+TIERS = ("top", "mid", "depth")
+
+
+def forward_tiers(league_skaters, teams):
+    """{playerId: tier} for every NHL forward with 5-on-5 time, and {playerId: 5-on-5 minutes per game}."""
+    team_gp = {r["team"]: float(r["games_played"]) for r in teams if r["situation"] == "all"}
+    five = [r for r in league_skaters if r["situation"] == "5on5" and r["position"] != "D"
+            and float(r["games_played"]) > 0]
+    per_game = {r["playerId"]: float(r["icetime"]) / 60 / float(r["games_played"]) for r in five}
+    tier = {}
+    for team in {r["team"] for r in five}:
+        mine = [r for r in five if r["team"] == team]
+        need = min(5, max(1, team_gp.get(team, 0) // 4))
+        pool = sorted((per_game[r["playerId"]] for r in mine if float(r["games_played"]) >= need), reverse=True)
+        top = pool[COMP_TOP - 1] if len(pool) >= COMP_TOP else 0
+        mid = pool[COMP_MID - 1] if len(pool) >= COMP_MID else 0
+        for r in mine:
+            v = per_game[r["playerId"]]
+            tier[r["playerId"]] = "top" if v >= top else "mid" if v >= mid else "depth"
+    return tier, per_game
+
+
+def line_tier(tiers):
+    """The opposing line's tier from its forwards' tiers: top when at least two are top-line forwards, depth when
+    at least two are depth forwards, middle otherwise (and when only one forward is on the ice)."""
+    if not tiers:
+        return None
+    if sum(t == "top" for t in tiers) >= 2:
+        return "top"
+    if sum(t == "depth" for t in tiers) >= 2:
+        return "depth"
+    return "mid"
+
+
+def build_competition(season, charts, sj_shots, goalie_ids, league_skaters, teams, lines):
+    """Each Sharks skater's, line's and pairing's 5-on-5 minutes against opponents' top, middle and depth lines,
+    with the unblocked attempts, expected goals and goals for and against in each, and the opposing forwards'
+    average 5-on-5 ice time per game; plus the same for the whole team. `charts` holds both teams' shifts for each
+    game, goalies included. 5-on-5 time is every second with five skaters and a goalie on each side; a shot counts
+    when the shot file has it at 5-on-5, with the skaters on the ice at its second."""
+    tier, per_game = forward_tiers(league_skaters, teams)
+    defence = {r["playerId"] for r in league_skaters if r["position"] == "D"}
+    names = {r["playerId"]: (r["name"], r["position"]) for r in league_skaters if r["situation"] == "5on5"}
+    secs, ftoi, events, by_game = {}, {}, {}, {}
+    no_tier = 0
+    for gid, chart in charts.items():
+        end = max((b for spans in chart.values() for _, b in spans), default=0)
+        mine = [set() for _ in range(end + 1)]
+        theirs = [[] for _ in range(end + 1)]
+        goalies = [[0, 0] for _ in range(end + 1)]
+        for (pid, team), spans in chart.items():
+            ours = team == TEAM
+            for a, b in spans:
+                for t in range(a + 1, b + 1):  # on the ice from just after a to b, as for the shots
+                    if pid in goalie_ids:
+                        goalies[t][0 if ours else 1] += 1
+                    elif ours:
+                        mine[t].add(pid)
+                    else:
+                        theirs[t].append(pid)
+        by_game[gid] = (mine, theirs)
+        for t in range(1, end + 1):
+            if len(mine[t]) != 5 or len(theirs[t]) != 5 or goalies[t] != [1, 1]:
+                continue
+            forwards = [p for p in theirs[t] if p not in defence]
+            lt = line_tier([tier.get(p, "depth") for p in forwards])
+            if lt is None:
+                no_tier += 1
+                continue
+            key = frozenset(mine[t])
+            secs[(key, lt)] = secs.get((key, lt), 0) + 1
+            f = ftoi.setdefault(key, [0.0, 0])
+            for p in forwards:
+                if p in per_game:
+                    f[0] += per_game[p]
+                    f[1] += 1
+    for s in sj_shots:
+        if s["game_id"] not in by_game:
+            continue
+        sharks = s["teamCode"] == TEAM
+        if own_state(s, shooter=sharks) != "5v5":
+            continue
+        mine, theirs = by_game[s["game_id"]]
+        t = int(s["time"])
+        if t >= len(mine):
+            continue
+        lt = line_tier([tier.get(p, "depth") for p in theirs[t] if p not in defence])
+        if lt is None:
+            continue
+        side = "F" if sharks else "A"
+        e = events.setdefault((frozenset(mine[t]), lt), {})
+        for k, v in (("att", 1), ("xg", s["xgAdj"]), ("xgRaw", float(s["xGoal"])), ("g", s["event"] == "GOAL")):
+            e[k + side] = e.get(k + side, 0) + v
+    # Each unit's totals: every set of Sharks skaters on the ice that holds all its members.
+    units = [("team", TEAM, "San Jose Sharks", None, frozenset())]
+    for pid in sorted({p for key, _ in secs for p in key}):
+        name, pos = names.get(pid, (pid, None))
+        units.append(("skater", pid, name, pos, frozenset([pid])))
+    for line in lines:
+        ids = line["lineId"]
+        if len(ids) % 7 == 0:  # MoneyPuck's line id is the members' 7-digit player ids run together
+            units.append((line["unit"], ids, line["name"], None, frozenset(ids[i:i + 7] for i in range(0, len(ids), 7))))
+    rows = []
+    for kind, uid, name, pos, members in units:
+        tot = {}
+        for (key, lt), n in secs.items():
+            if members <= key:
+                tot["sec" + lt] = tot.get("sec" + lt, 0) + n
+        for (key, lt), e in events.items():
+            if members <= key:
+                for k, v in e.items():
+                    tot[k + lt] = tot.get(k + lt, 0) + v
+        f = [0.0, 0]
+        for key, (sm, n) in ftoi.items():
+            if members <= key:
+                f[0] += sm
+                f[1] += n
+        sec = sum(tot.get("sec" + lt, 0) for lt in TIERS)
+        if not sec:
+            continue
+        row = {"kind": kind, "id": uid, "name": name, "position": pos, "minutes": round(sec / 60, 2),
+               "oppFToi": round(f[0] / f[1], 3) if f[1] else None}
+        for lt in TIERS:
+            cap = lt.capitalize()
+            row["min" + cap] = round(tot.get("sec" + lt, 0) / 60, 2)
+            for k in ("attF", "attA", "xgF", "xgA", "xgRawF", "xgRawA", "gF", "gA"):
+                v = tot.get(k + lt, 0)
+                row[k + cap] = round(v, 3) if k.startswith("xg") else int(v)
+        rows.append(row)
+    checks = []
+    team = next((r for r in rows if r["kind"] == "team"), None)
+    if team:
+        share = {lt: team["min" + lt.capitalize()] / team["minutes"] for lt in TIERS}
+        checks.append(f"{season}: competition from {len(charts)} games with both teams' shifts: "
+                      f"{team['minutes']:.0f} minutes at 5-on-5 ({no_tier} seconds with no opposing forward left "
+                      f"out); against top lines {share['top']:.1%}, middle {share['mid']:.1%}, "
+                      f"depth {share['depth']:.1%}")
+    gaps = []
+    for line in lines:
+        r = next((x for x in rows if x["id"] == line["lineId"]), None)
+        if r and line["icetime"] >= 3000:
+            gaps.append(r["minutes"] * 60 / line["icetime"] - 1)
+    if gaps:
+        gaps.sort()
+        checks.append(f"{season}: competition minutes per line and pairing with 50+ minutes vs MoneyPuck's lines "
+                      f"file: median {gaps[len(gaps) // 2]:+.1%}, range {gaps[0]:+.1%} to {gaps[-1]:+.1%}")
+    return rows, checks
+
+
+def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, league_skaters, lines=()):
     """The shot-map datasets for one season, and the checks to report."""
     regular = [s for s in shots if s["isPlayoffGame"] != "1"]
     for s in regular:  # the shot file's game_id is the NHL's without the season (20001 = 2026020001)
@@ -527,13 +702,15 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, leag
     # The Sharks' own shots, with the Sharks skaters on the ice at 5-on-5 from the NHL shift charts. Every run
     # asks again for every game, so a game the NHL had not published yet fills in once it does.
     sj = [s for s in regular if TEAM in (s["homeTeamCode"], s["awayTeamCode"])]
-    shifts, from_report = {}, []
+    # Both teams' shifts too, goalies included (charts), for the quality of competition.
+    shifts, from_report, charts = {}, [], {}
     for g in game_rows:
         try:
             chart = download(SHIFT_URL.format(gameId=g["gameId"]), 60, read_shifts)
             mine = {pid: spans for (pid, team), spans in chart.items() if team == TEAM and pid not in goalie_ids}
             if mine:  # the NHL has no shift chart for some games: an empty list
                 shifts[g["gameId"]] = mine
+                charts[g["gameId"]] = chart
         except Exception as e:
             print(f"{season}: no shift chart for game {g['gameId']}: {e}")
         time.sleep(0.5)  # be gentle with the NHL's API
@@ -545,6 +722,12 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, leag
             except Exception as e:
                 print(f"{season}: no time-on-ice report for game {g['gameId']}: {e}")
             time.sleep(1)
+            if g["gameId"] in shifts:
+                try:
+                    charts[g["gameId"]] = toi_report_both(g["gameId"], season)
+                except Exception as e:
+                    print(f"{season}: no time-on-ice reports for both teams in game {g['gameId']}: {e}")
+                time.sleep(1)
         g["shifts"] = 1 if g["gameId"] in shifts else 0
     shot_rows, counts = [], {}
     for s in sorted(sj, key=lambda s: (s["game_id"], int(s["time"]))):
@@ -676,8 +859,10 @@ def build_shots(season, shots, teams, team_games, skater_games, goalie_ids, leag
     if n:
         checks.append(f"{season}: 5-on-5 unblocked attempts by class, all teams: "
                       + ", ".join(f"{c} {mix.get(c, 0) / n:.1%}" for c in CLASSES))
+    competition, comp_checks = build_competition(season, charts, sj, goalie_ids, league_skaters, teams, lines)
+    checks.extend(comp_checks)
     return {"shots": shot_rows, "shotGrid": grid_rows, "shotTeams": team_rows, "shotGames": game_rows,
-            "shotSkaters": skater_rows}, checks
+            "shotSkaters": skater_rows, "competition": competition}, checks
 
 
 def strength(zone_time, code="es"):
@@ -937,7 +1122,7 @@ def build_season(season, logs):
             })
     goalie_games.sort(key=lambda g: (g["gameDate"], g["playerId"]))
     shot_sets, checks = build_shots(season, shots, src["teams"], logs["teamGames"], skater_games,
-                                    {r["playerId"] for r in src["goalies"]}, src["skaters"])
+                                    {r["playerId"] for r in src["goalies"]}, src["skaters"], lines)
 
     # Official NHL standings and special teams for all teams.
     season_id = f"{season}{int(season) + 1}"
@@ -1008,7 +1193,7 @@ def build_season(season, logs):
 ROW_ORDER = {
     "skaters": ("playerId", "situation"), "goalies": ("playerId", "situation"), "league": ("team", "situation"),
     "lines": ("lineId",), "leagueSkaters": ("playerId",), "nhlTeams": ("teamId",), "edge": ("playerId",),
-    "devNow": ("playerId",),
+    "devNow": ("playerId",), "competition": ("kind", "id"),
 }
 NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
 EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
@@ -1167,6 +1352,20 @@ INPUTS = {
                                           where=f"seasonId=<seasonId>%20and%20gameTypeId=2%20and%20teamId={NHL_TEAM_ID}")
                     + " and the same for penaltykill (the Sharks' games), and both with isGame=false for every team "
                       "(summed into the NHL row)",
+    "competition": SHIFT_URL.replace("{gameId}", "<gameId>") + " for both teams' shifts in each Sharks game (for a "
+                   "game it has none for, the NHL's HTML time-on-ice reports for both teams, "
+                   + TOI_URL.replace("{season}{next}", "<season><season+1>").replace("{side}", "<H|V>")
+                   .replace("{game}", "<game>") + ", with sweater numbers matched to player ids in "
+                   + PBP_URL.replace("{gameId}", "<gameId>") + "); each NHL forward's tier on their team from their "
+                   f"5-on-5 ice time per game in {BASE}/seasonSummary/<season>/regular/skaters.csv (top three: top "
+                   "line; next three: middle; the rest: depth; cuts from forwards with a quarter of their team's "
+                   f"games, at most 5, in {BASE}/seasonSummary/<season>/regular/teams.csv); an opposing line is top "
+                   "when two or more of its forwards are top-line forwards, depth when two or more are depth, middle "
+                   "otherwise; 5-on-5 seconds are those with five skaters and a goalie on each side; the attempts, "
+                   f"expected goals (raw, and flurry-discounted) and goals are the 5-on-5 shots in {BASE}/shots/"
+                   "shots_<season>.csv (seasons before 2025: https://peter-tanner.com/moneypuck/downloads/"
+                   "shots_<season>.zip) by who was on the ice at the shot's second; lines and pairings are "
+                   f"MoneyPuck's in {BASE}/seasonSummary/<season>/regular/lines.csv",
     "shotSkaters": f"{BASE}/shots/shots_<season>.csv (seasons before 2025: "
                    "https://peter-tanner.com/moneypuck/downloads/shots_<season>.zip), the Sharks' own shots, "
                    f"with 5-on-5 time from {BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",

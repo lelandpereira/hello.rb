@@ -8,21 +8,21 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 ## Where everything lives
 
 - **The dashboard**: https://claude.ai/artifact/4aLUep1TV94d9jt84sPyHs, made from the "Data" dashboard
-  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `overview.js`, `danger.js`, `sj.css`) and a note
+  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `overview.js`, `danger.js`, `competition.js`, `sj.css`) and a note
   for each data file (what it is, where it comes from, how often it changes) live in the artifact.
-- **A copy of the page code**: `page/`, the eight files as the artifact serves them, so the page has a
+- **A copy of the page code**: `page/`, the nine files as the artifact serves them, so the page has a
   history to compare against and restore from. Refresh it whenever the page changes, and name the
   artifact's version of each file in the commit message.
 - **Test tools**: `tools/`, which render a copy of the page locally against the data files, so a
   change can be checked before it is published: every printed figure before and after, what each
   tab downloads, and the tooltips. `tools/README.md` says how to run them.
-- **The data files**: 38, uploaded to the artifact. Each one carries, in its own notes, the script
+- **The data files**: 40, uploaded to the artifact. Each one carries, in its own notes, the script
   that built it, its inputs, its seasons and when it was built.
-  - Rebuilt every morning by the daily refresh (19): `skaters`, `goalies`, `games`, `league`, `lines`,
+  - Rebuilt every morning by the daily refresh (20): `skaters`, `goalies`, `games`, `league`, `lines`,
     `leagueSkaters`, `skaterGames`, `goalieGames`, `nhlTeams`, `edge`, `shots`, `shotGrid`,
-    `shotTeams`, `shotGames`, `shotSkaters`, `specialGames`, `devNow`, `standingsNow` and `schedule`,
-    all from `build_data.py`.
-  - Built once (18): the first 16 of those again with `Archive` on the end, for 2021-22 through
+    `shotTeams`, `shotGames`, `shotSkaters`, `competition`, `specialGames`, `devNow`, `standingsNow`
+    and `schedule`, all from `build_data.py`.
+  - Built once (19): the first 17 of those again with `Archive` on the end, for 2021-22 through
     2025-26 (`build_data.py`), and `devHistory` and `devPlayers` (`build_dev.py`).
   - Refit by hand (1): `kValues` (`fit_k.py`).
 - **The daily refresh**: a scheduled task, "Sharks dashboard daily refresh", at 6:59 AM Eastern. It
@@ -66,6 +66,18 @@ play-by-play on `api-web.nhle.com`; where both exist they give the same shifts. 
 again for every game, and a game neither source covers is left out of the on-ice files. The
 `Checks` note on the shot files counts the games covered and names those that came from the
 reports. Each shot's class (rebound, rush, off a faceoff, other in-zone) is set in `shot_class`.
+
+The same shift charts hold both teams, and the build keeps the opponents' shifts too (for a game the
+API has nothing for, it reads both teams' time-on-ice reports) to tell who each Sharks unit played
+against (`competition`, in `build_competition`). Each team's forwards are ranked by 5-on-5 minutes a
+game in MoneyPuck's season totals: the top three are its top line, the next three its middle line,
+the rest depth (`forward_tiers`). Every second of 5-on-5 (five skaters and a goalie a side) counts
+as against a top line when two or more of the opposing forwards are top-line forwards, depth when
+two or more are depth, middle otherwise (`line_tier`). Each Sharks skater, each line and pairing in
+MoneyPuck's lines file and the team get their minutes against each, the opposing forwards' average
+minutes a game, and the 5-on-5 attempts, expected goals (raw and flurry-discounted) and goals for
+and against in each. Its `Checks` note gives the team's split and how far each line's minutes are
+from MoneyPuck's.
 
 Also from the NHL: the official team summary (record, power play, penalty kill, faceoffs) from
 `api.nhle.com`, and from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and
