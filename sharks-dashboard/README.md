@@ -8,21 +8,21 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
 ## Where everything lives
 
 - **The dashboard**: https://claude.ai/artifact/4aLUep1TV94d9jt84sPyHs, made from the "Data" dashboard
-  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `overview.js`, `danger.js`, `competition.js`, `sj.css`) and a note
+  type. Its page code (`index.html`, `calcs.js`, `shots.js`, `mix.js`, `dev.js`, `overview.js`, `danger.js`, `linegames.js`, `competition.js`, `sj.css`) and a note
   for each data file (what it is, where it comes from, how often it changes) live in the artifact.
-- **A copy of the page code**: `page/`, the nine files as the artifact serves them, so the page has a
+- **A copy of the page code**: `page/`, the ten files as the artifact serves them, so the page has a
   history to compare against and restore from. Refresh it whenever the page changes, and name the
   artifact's version of each file in the commit message.
 - **Test tools**: `tools/`, which render a copy of the page locally against the data files, so a
   change can be checked before it is published: every printed figure before and after, what each
   tab downloads, and the tooltips. `tools/README.md` says how to run them.
-- **The data files**: 40, uploaded to the artifact. Each one carries, in its own notes, the script
+- **The data files**: 42, uploaded to the artifact. Each one carries, in its own notes, the script
   that built it, its inputs, its seasons and when it was built.
-  - Rebuilt every morning by the daily refresh (20): `skaters`, `goalies`, `games`, `league`, `lines`,
+  - Rebuilt every morning by the daily refresh (21): `skaters`, `goalies`, `games`, `league`, `lines`,
     `leagueSkaters`, `skaterGames`, `goalieGames`, `nhlTeams`, `edge`, `shots`, `shotGrid`,
-    `shotTeams`, `shotGames`, `shotSkaters`, `competition`, `specialGames`, `devNow`, `standingsNow`
-    and `schedule`, all from `build_data.py`.
-  - Built once (19): the first 17 of those again with `Archive` on the end, for 2021-22 through
+    `shotTeams`, `shotGames`, `shotSkaters`, `competition`, `lineGames`, `specialGames`, `devNow`,
+    `standingsNow` and `schedule`, all from `build_data.py`.
+  - Built once (20): the first 18 of those again with `Archive` on the end, for 2021-22 through
     2025-26 (`build_data.py`), and `devHistory` and `devPlayers` (`build_dev.py`).
   - Refit by hand (1): `kValues` (`fit_k.py`).
 - **The daily refresh**: a scheduled task, "Sharks dashboard daily refresh", at 6:59 AM Eastern. It
@@ -78,6 +78,12 @@ MoneyPuck's lines file and the team get their minutes against each, the opposing
 minutes a game, and the 5-on-5 attempts, expected goals (raw and flurry-discounted) and goals for
 and against in each. Its `Checks` note gives the team's split and how far each line's minutes are
 from MoneyPuck's.
+
+`lineGames` splits the same line and pairing minutes by game: for each game a line or pairing
+played together at 5-on-5, its minutes, attempts, expected goals (raw and flurry-discounted) and
+goals for and against. Its `Checks` note says how closely its minutes and counts add up to
+`competition`'s. A game with a 5-on-5 shot in the shot file but no 5-on-5 second together in the shift
+charts (a line change) is kept with 0 minutes.
 
 Also from the NHL: the official team summary (record, power play, penalty kill, faceoffs) from
 `api.nhle.com`, and from NHL EDGE on `api-web.nhle.com` each team's even-strength zone time and

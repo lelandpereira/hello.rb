@@ -586,3 +586,11 @@
     .sj-qc-xlab { display: block; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
     .sj-qc-head .sj-u-name, .sj-qc-head .sj-qc-xs { display: none; }
   }
+  /* Lines tab: the picked line or pairing game by game (linegames.js) */
+  #danger-games { margin-top: var(--cds-gap-xl); }
+  /* Keep a figure as wide as its column when its table opens: the table scrolls inside it instead. */
+  #danger-list, #danger-games { grid-template-columns: minmax(0, 1fr); }
+  .sj-lg-dot { fill: var(--cds-chart-muted); stroke: var(--color-bg); stroke-width: 2; }
+  .sj-lg-hover { fill: none; stroke: var(--sj-ink); stroke-width: 1.5; pointer-events: none; }
+  .sj-lg-sum:empty { display: none; }
+  .sj-lg-sum strong { color: var(--color-fg); font-variant-numeric: tabular-nums; }

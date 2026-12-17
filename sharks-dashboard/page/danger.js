@@ -125,7 +125,9 @@
   };
   const pct = (v) => (v == null ? DASH : `${Math.round(v)}%`);
   const DRAWS = ['dangerPick', 'dangerTitle', 'dangerMinutes', 'dangerDetail', 'dangerDetailRows', 'dangerListTitle', 'dangerListWord', 'dangerScale', 'dangerList', 'dangerListRows'];
-  const redraw = () => DRAWS.forEach((n) => S.draw(n));
+  // The game-by-game chart (linegames.js) shows the same unit and adds its drawings to window.sjDangerDraws.
+  const redraw = () => DRAWS.concat(window.sjDangerDraws || []).forEach((n) => S.draw(n));
+  window.sjDangerUnit = () => current();
   const choose = (id) => {
     picked = id;
     redraw();

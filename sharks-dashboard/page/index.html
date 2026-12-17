@@ -1072,6 +1072,42 @@
         <p class="sj-credit">Data: MoneyPuck.com</p>
       </figure>
     </div>
+    <figure class="sj-figure" id="danger-games">
+      <div class="sj-figure-head">
+        <h3><span data-draw="lgTitle" data-source="unitDanger">Game by game</span> <span class="sj-h-count" data-draw="lgCount" data-source="unitGames unitDanger"></span></h3>
+        <div class="sj-legend">
+          <span><i class="sj-sw sj-sw-dot"></i>One game's xGF% (bigger dot, more minutes together)</span>
+          <span><i class="sj-sw" data-swatch="shark"></i>xGF%, 5-game rolling</span>
+          <span><i class="sj-sw sj-sw-dash"></i>50%</span>
+        </div>
+      </div>
+      <p class="sj-note">Each dot is one game the line or pairing picked above played 3 or more minutes together at 5-on-5: its share of the expected goals with all its players on the ice. One game is only a handful of chances, so dots swing from 0% to 100%; the rolling line pools its last 5 games together to show the trend, dashed where 10 or more games separate two of them. Minutes come from the NHL's shift charts, so they can differ a little from MoneyPuck's minutes above. Expected goals follow the Adjusted/Raw switch.</p>
+      <p class="sj-note sj-lg-sum" data-draw="lgSummary" data-source="unitGames unitDanger"></p>
+      <div class="sj-chart dash-skeleton" data-draw="lgChart" data-source="unitGames unitDanger" style="min-height: 260px"></div>
+      <div class="sj-axis-caps"><span></span><span>Sharks game number →</span></div>
+      <details class="sj-tableview"><summary>Show as table</summary>
+      <div class="sj-tablewrap dash-skeleton">
+        <table class="sj-table" data-source="unitGames unitDanger">
+          <thead><tr>
+            <th data-field="lgN">Game</th>
+            <th data-field="date" class="sj-left">Date</th>
+            <th data-field="lgMatch" class="sj-left">Opponent</th>
+            <th data-field="result" class="sj-left">Result</th>
+            <th data-field="lgMin" class="sj-sep">Min together</th>
+            <th data-field="lgXgF">xGF</th>
+            <th data-field="lgXgA">xGA</th>
+            <th data-field="xgf">xGF%</th>
+            <th data-field="lgGF" class="sj-sep">GF</th>
+            <th data-field="lgGA">GA</th>
+            <th data-field="xgfRoll" class="sj-sep">Rolling xGF%</th>
+            <th data-field="lgRollN">Games in it</th>
+          </tr></thead>
+          <tbody data-draw="lgRows"></tbody>
+        </table>
+      </div>
+      </details>
+      <p class="sj-credit">Data: NHL shift charts and time-on-ice reports, MoneyPuck.com</p>
+    </figure>
   </section>
 
   <section class="sj-section" id="line-comp">
@@ -3384,4 +3420,5 @@
 <script src="dev.js"></script>
 <script src="overview.js"></script>
 <script src="danger.js"></script>
+<script src="linegames.js"></script>
 <script src="competition.js"></script>
