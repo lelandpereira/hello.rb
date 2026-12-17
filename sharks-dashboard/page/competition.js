@@ -146,14 +146,14 @@
     return cell;
   };
 
-  // ----- Lines tab: every line, pairing or skater -----
-  const unitNow = () => SJ.pressed('compunit', 'line');
-  const sortNow = () => SJ.pressed('compsort', 'toi');
+  // ----- Every line or pairing (Lines tab, its switch), or every skater (Skaters tab, data-unit="skater") -----
+  const unitNow = (el) => el?.dataset.unit || SJ.pressed('compunit', 'line');
+  const sortNow = (unit) => SJ.pressed(unit === 'skater' ? 'compsortsk' : 'compsort', 'toi');
   const kindWord = (unit, plural) => ({ line: ['line', 'lines'], pairing: ['pairing', 'pairings'], skater: ['skater', 'skaters'] }[unit] ?? ['line', 'lines'])[plural ? 1 : 0];
   const shownOf = (rows, unit) => {
     const keep = unit === 'skater' ? (r) => r.kind === 'skater' && r.qcMin >= SKATER_MIN : SJ.unitFilter(unit);
     const list = rows.filter(keep);
-    return sortNow() === 'top'
+    return sortNow(unit) === 'top'
       ? list.sort((a, b) => (b.qcTop ?? -1) - (a.qcTop ?? -1) || b.toi - a.toi)
       : list.sort((a, b) => b.toi - a.toi);
   };
@@ -168,7 +168,7 @@
   const LINE_DRAWS = ['compWord', 'compTeam', 'compList', 'compRows'];
 
   S.draw('compWord', (el) => {
-    el.textContent = { line: 'Line', pairing: 'Pairing', skater: 'Skater' }[unitNow()] ?? 'Line';
+    el.textContent = { line: 'Line', pairing: 'Pairing', skater: 'Skater' }[unitNow(el)] ?? 'Line';
   });
   S.draw('compTeam', (el) => {
     const t = teamRow(compRows());
@@ -180,14 +180,22 @@
     if (!d) return;
     const rows = compRows();
     if (!rows) return message(el, "The shift-chart data didn't load.");
-    const unit = unitNow();
+    const unit = unitNow(el);
     const list = shownOf(rows, unit);
     if (!list.length) return message(el, emptyText(unit));
     const team = teamRow(rows);
     const known = new Set((SJ.seasonRows() || []).map((p) => p.playerId));
+    // A line or pairing row picks its unit for the Lines tab's detail (danger.js); a skater's name opens the skater.
+    const cur = window.sjDangerUnit?.()?.lineId;
     const items = list.map((r) => {
-      const row = node('div', 'sj-qc-row');
-      row.setAttribute('role', 'listitem');
+      const pick = r.kind !== 'skater';
+      const row = node(pick ? 'button' : 'div', pick ? 'sj-qc-row sj-pickrow' : 'sj-qc-row');
+      if (pick) {
+        row.type = 'button';
+        row.dataset.pick = r.id;
+        row.setAttribute('aria-pressed', String(r.id === cur));
+        row.addEventListener('click', () => window.sjPickUnit?.(r.id));
+      } else row.setAttribute('role', 'listitem');
       row.setAttribute('aria-label', `${r.kind === 'skater' ? r.name : SJ.unitName(r)}: ${Math.round(r.qcMin)} minutes; ${TIERS.map(([c, word]) => `${whole(r[`qc${c}Pct`])}% against ${word} lines, xGF% ${whole(r[`qcXgf${c}Pct`])}`).join('; ')}`);
       const name = node('span', 'sj-u-name');
       if (r.kind === 'skater' && known.has(r.id)) {
@@ -214,14 +222,14 @@
       return row;
     });
     el.replaceChildren(...items);
-    wireTips(el, items, (i) => tipLines(list[i], team));
+    wireTips(el, items, (i) => tipLines(list[i], team).concat(list[i].kind === 'skater' ? [] : [list[i].id === window.sjDangerUnit?.()?.lineId ? 'Shown in detail below' : 'Select to see it in detail below']));
   });
 
   S.draw('compRows', (tbody) => {
     const d = SJ.loaded(tbody, 'unitComp');
     if (!d) return;
     const rows = compRows();
-    const unit = unitNow();
+    const unit = unitNow(tbody);
     const list = rows ? shownOf(rows, unit) : [];
     const team = teamRow(rows);
     // The team's row stays last, whatever the sort, as the reference.
@@ -233,8 +241,7 @@
     }, (tr, r) => { if (r.kind === 'team') tr.classList.add('sj-dz-cur'); });
   });
 
-  window.sjLineDraws = (window.sjLineDraws || []).concat(LINE_DRAWS);
-  window.sjSegDraws = Object.assign(window.sjSegDraws || {}, { compunit: LINE_DRAWS, compsort: ['compList', 'compRows'] });
+  window.sjSegDraws = Object.assign(window.sjSegDraws || {}, { compsort: ['compList', 'compRows'], compsortsk: ['compList', 'compRows'] });
 
   // ----- Player tab: the picked skater beside the team -----
   const ordinal = (n) => {
@@ -269,20 +276,28 @@
     const me = meRow(compRows());
     el.textContent = me && me.qcMin < SKATER_MIN ? `Only ${Math.round(me.qcMin)} minutes at 5-on-5 so far: too few to read much into, and not ranked.` : '';
   });
-  S.draw('pdCompBars', (el) => {
+  // ----- One skater (Player tab) or one line or pairing (Lines tab's detail) beside the team -----
+  // The unit picked on the Lines tab (danger.js), as its row here.
+  const unitRow = (rows) => {
+    const u = window.sjDangerUnit?.();
+    return u && rows ? rows.find((r) => r.kind === u.unit && r.id === u.lineId) ?? null : null;
+  };
+  const meLabel = (r) => (r.kind === 'skater' ? r.last : r.kind === 'pairing' ? 'This pairing' : 'This line');
+  const NO_TIME = { skater: 'No 5-on-5 shift-chart time for this skater this season.', unit: 'No shift-chart time together for this unit this season.' };
+  const pairBars = (el, pick, none) => {
     const d = SJ.loaded(el, 'unitComp');
     if (!d) return;
     const rows = compRows();
     if (!rows) return message(el, "The shift-chart data didn't load.");
-    const me = meRow(rows);
-    if (!me) return message(el, 'No 5-on-5 shift-chart time for this skater this season.');
+    const me = pick(rows);
+    if (!me) return message(el, none);
     const team = teamRow(rows);
     const list = [me, team].filter(Boolean);
     const items = list.map((r, i) => {
       const line = node('div', i ? 'sj-pdzone-row' : 'sj-pdzone-row sj-pdzone-me');
       const val = node('span', 'sj-pdzone-val');
       val.append(markSpan('unitComp', 'qcTopPct', where(r), whole(r.qcTopPct)), '%');
-      line.append(node('span', null, i ? 'Sharks team' : me.last), tierBar(r), val);
+      line.append(node('span', null, i ? 'Sharks team' : meLabel(me)), tierBar(r), val);
       return line;
     });
     el.replaceChildren(...items);
@@ -294,15 +309,15 @@
       el.append(guide);
     }
     wireTips(el, items, (i) => tipLines(list[i], i ? null : team));
-  });
-  S.draw('pdCompXg', (tbody) => {
+  };
+  const pairXg = (tbody, pick, none) => {
     const d = SJ.loaded(tbody, 'unitComp');
     if (!d) return;
     const rows = compRows();
-    const me = meRow(rows);
+    const me = pick(rows);
     const team = teamRow(rows);
-    const list = me ? [{ ...me, name: me.last }, team ? { ...team, name: 'Sharks team' } : null].filter(Boolean) : [];
-    SJ.fillRows(tbody, list, 'rowId', rows ? 'No 5-on-5 shift-chart time for this skater this season.' : "The shift-chart data didn't load.", (td, f, r) => {
+    const list = me ? [{ ...me, name: meLabel(me) }, team ? { ...team, name: 'Sharks team' } : null].filter(Boolean) : [];
+    SJ.fillRows(tbody, list, 'rowId', rows ? none : "The shift-chart data didn't load.", (td, f, r) => {
       const m = /^qcXgf(Top|Mid|Depth)?$/.exec(f);
       if (!m) return;
       const mins = m[1] ? r[`qc${m[1]}Min`] : r.qcMin;
@@ -310,5 +325,12 @@
       if (mins < THIN) td.classList.add('sj-qc-few');
       td.title = `${Math.round(mins)} minutes; ${xgWord()} ${(m[1] ? r[`qcXgFor${m[1]}`] : r.qcXgFor)?.toFixed(2)} for, ${(m[1] ? r[`qcXgAg${m[1]}`] : r.qcXgAg)?.toFixed(2)} against`;
     });
-  });
+  };
+  S.draw('pdCompBars', (el) => pairBars(el, meRow, NO_TIME.skater));
+  S.draw('pdCompXg', (tbody) => pairXg(tbody, meRow, NO_TIME.skater));
+  const unitNone = () => (window.sjDangerUnit?.() ? NO_TIME.unit : `No ${kindWord(unitNow())} to show.`);
+  S.draw('unitCompBars', (el) => pairBars(el, unitRow, unitNone()));
+  S.draw('unitCompXg', (tbody) => pairXg(tbody, unitRow, unitNone()));
   window.sjPdDraws = (window.sjPdDraws || []).concat(['pdComp', 'pdCompNote', 'pdCompBars', 'pdCompXg']);
+  window.sjLineDraws = (window.sjLineDraws || []).concat(LINE_DRAWS, ['unitCompBars', 'unitCompXg']);
+  window.sjDangerDraws = (window.sjDangerDraws || []).concat(['unitCompBars', 'unitCompXg']);

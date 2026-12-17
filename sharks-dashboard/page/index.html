@@ -58,7 +58,8 @@
   <section class="sj-section" id="overview-factors">
     <div class="sj-section-head">
       <h2>Five factors</h2>
-      <p class="sj-note">Value, NHL rank and percentile; on every bar right is better (teal top third, red bottom third). Last 10 is set against the other games by resampling them; an arrow means the gap is bigger than game-to-game noise. Point at a tile for the details.</p>
+      <p class="sj-note">Value, NHL rank and percentile; on every bar right is better (teal top third, red bottom third).</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Last 10 is set against the other games by resampling them; an arrow means the gap is bigger than game-to-game noise. Point at a tile for the details.</p></details>
     </div>
     <div class="sj-ov-factors dash-skeleton" role="list" data-draw="ovFactors" data-source="ovFactors"></div>
   </section>
@@ -67,51 +68,62 @@
     <section class="sj-section" id="overview-bridge">
       <div class="sj-section-head">
         <h2>Where the goal differential comes from</h2>
-        <p class="sj-note">Goals this season. The parts add up exactly to the actual goal differential: 5v5 chances (<span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span> xGF − xGA), finishing (goals − xGF) and goaltending (xGA − goals against), then the power play (5 on 4), the penalty kill (4 on 5) and everything else. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. Point at a row for per-82 and NHL rank.</p>
+        <p class="sj-note">Goals this season: 5v5 chances, finishing and goaltending, then the power play, the penalty kill and everything else, adding up exactly to the actual goal differential.</p>
+        <details class="sj-how"><summary>How to read this</summary><p>Goals this season. The parts add up exactly to the actual goal differential: 5v5 chances (<span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span> xGF − xGA), finishing (goals − xGF) and goaltending (xGA − goals against), then the power play (5 on 4), the penalty kill (4 on 5) and everything else. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. Point at a row for per-82 and NHL rank.</p></details>
       </div>
       <div class="sj-chart dash-skeleton" data-draw="ovBridge" data-source="ovBridge" style="min-height: 250px"></div>
     </section>
 
     <section class="sj-section" id="overview-trend">
       <div class="sj-section-head">
-        <h2>Chances for and against, 10-game rolling</h2>
-        <p class="sj-note">5-on-5 expected goals per 60 minutes, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>, over each 10-game window (season to date before game 10). Goal differential by game underneath. Point at the chart for each game.</p>
+        <div class="sj-figure-head">
+          <h2>10-game rolling trend</h2>
+          <div class="sj-seg" role="group" aria-label="Trend shown" data-group="ovtrend" data-lens>
+            <button type="button" data-value="rates" aria-pressed="true">Chances per 60</button>
+            <button type="button" data-value="shares" aria-pressed="false">Shares</button>
+          </div>
+        </div>
+        <p class="sj-note" data-ovtrend-only="rates">5-on-5 expected goals for and against per 60 minutes, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>. Goal differential by game underneath.</p>
+        <p class="sj-note" data-ovtrend-only="shares" hidden>5-on-5 xGF% and Corsi %, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>, with single-game xGF% as dots. Goal differential by game underneath.</p>
+        <details class="sj-how"><summary>How to read this</summary>
+          <p data-ovtrend-only="rates">5-on-5 expected goals per 60 minutes over each 10-game window (season to date before game 10). Point at the chart for each game.</p>
+          <p data-ovtrend-only="shares" hidden>Lines are 10-game rolling 5-on-5 shares (season to date before game 10). Dots are single-game xGF%. The shaded band is the 90% range of the rolling xGF%, from resampling the games in each window: lines that stay inside one another's bands are not clearly different. Point at the chart for each game's score and numbers.</p>
+        </details>
       </div>
-      <div class="sj-legend">
+      <div class="sj-legend" data-ovtrend-only="rates">
         <span><i class="sj-sw" data-swatch="shark"></i>xGF/60</span>
         <span><i class="sj-sw sj-ov-sw-against"></i>xGA/60</span>
         <span><i class="sj-sw sj-sw-dash"></i>NHL average</span>
         <span><i class="sj-sw sj-sw-ok"></i><i class="sj-sw sj-sw-bad"></i>Goal differential (lower panel)</span>
       </div>
-      <div class="sj-chart dash-skeleton" data-draw="ovTrend" data-source="ovTrend" style="min-height: 330px"></div>
+      <div class="sj-legend" data-ovtrend-only="shares" hidden>
+        <span><i class="sj-sw" data-swatch="shark"></i>xGF%</span>
+        <span><i class="sj-sw sj-sw-band"></i>90% range</span>
+        <span><i class="sj-sw" data-swatch="ink"></i>Corsi %</span>
+        <span><i class="sj-sw sj-sw-dot"></i>Single-game xGF%</span>
+        <span><i class="sj-sw sj-sw-dash"></i>50%</span>
+      </div>
+      <div class="sj-chart dash-skeleton" data-draw="ovTrend" data-source="ovTrend" data-ovtrend-only="rates" style="min-height: 330px"></div>
+      <div class="sj-chart dash-skeleton" id="trend-chart" data-draw="trend" data-source="ovTrend" data-ovtrend-only="shares" hidden style="min-height: 330px"></div>
       <div class="sj-axis-caps"><span></span><span>Game number →</span></div>
     </section>
   </div>
 
-  <div class="sj-ov-grid">
-    <section class="sj-section" id="overview-map">
-      <div class="sj-section-head">
-        <h2>Every team's chances for and against</h2>
-        <p class="sj-note">5-on-5 expected goals for and against per 60 minutes, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>. Up and right is better; dashed lines are the league average. Point at a dot for the team and its <span data-ovxg-only="adj">raw</span><span data-ovxg-only="raw" hidden>adjusted</span> numbers.</p>
-      </div>
-      <div class="sj-chart dash-skeleton" data-draw="teamScatter" data-source="ovTeamRates" data-mode="ov" style="min-height: 300px"></div>
-      <div class="sj-axis-caps"><span>↑ Fewer xG against per 60</span><span>More xG for per 60 →</span></div>
-      <p class="sj-ov-more"><button type="button" class="sj-linkbtn" data-goto="league-strips">Sharks among NHL teams: all 14 measures →</button></p>
-    </section>
-
     <section class="sj-section" id="overview-last10">
       <div class="sj-section-head">
         <h2>Last 10 games</h2>
-        <p class="sj-note">Oldest first. Shading is the Sharks' share of expected goals in all situations, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>: teal above 55%, red below 45%. ≠ marks a result that went against the xG share. Point at a game for 5-on-5 and all-situation xG.</p>
+        <p class="sj-note">Oldest first. Shading is the Sharks' share of expected goals in all situations, <span data-ovxg-only="adj">adjusted</span><span data-ovxg-only="raw" hidden>raw</span>: teal above 55%, red below 45%.</p>
+        <details class="sj-how"><summary>How to read this</summary><p>≠ marks a result that went against the xG share. Point at a game for 5-on-5 and all-situation xG.</p></details>
       </div>
       <div class="sj-ov-chips dash-skeleton" role="list" data-draw="ovLast10" data-source="ovLast10"></div>
+      <p class="sj-ov-more"><button type="button" class="sj-linkbtn" data-goto="league-strips">Sharks among NHL teams: all 14 measures →</button> · <button type="button" class="sj-linkbtn" data-goto="league-scatter">Every team's chances for and against →</button></p>
     </section>
-  </div>
 
   <section class="sj-section" id="overview-pulse">
     <div class="sj-section-head">
       <h2>Player pulse</h2>
-      <p class="sj-note">Skaters with 100+ minutes at 5-on-5. Driving and dragging play: relative xGF% (on-ice minus off-ice), <span data-ovxg-only="adj">shrunk toward the NHL average by how noisy it is over the minutes played</span><span data-ovxg-only="raw" hidden>as observed, raw expected goals, nothing shrunk</span>. Moved: last-10 changes bigger than game-to-game noise, and PDO outside its luck range. Names open the skater's page.</p>
+      <p class="sj-note">Skaters with 100+ minutes at 5-on-5. Names open the skater's page.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Driving and dragging play: relative xGF% (on-ice minus off-ice), <span data-ovxg-only="adj">shrunk toward the NHL average by how noisy it is over the minutes played</span><span data-ovxg-only="raw" hidden>as observed, raw expected goals, nothing shrunk</span>. Moved: last-10 changes bigger than game-to-game noise, and PDO outside its luck range.</p></details>
     </div>
     <div class="sj-ov-pulse">
       <div class="sj-ov-pgroup">
@@ -132,152 +144,49 @@
   <section class="sj-section" id="overview-young" data-ov-current>
     <div class="sj-section-head">
       <h2>Young core</h2>
-      <p class="sj-note">Sharks 24 or under this season. Best and worst of the seven Development measures by same-age percentile among every NHL season since 2008-09, <span data-ovxg-only="adj">shrunk</span><span data-ovxg-only="raw" hidden>as observed</span>; then the closest finished comparable and what that player became. Names open the Development tab.</p>
+      <p class="sj-note">Sharks 24 or under this season. Names open the Development tab.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Best and worst of the seven Development measures by same-age percentile among every NHL season since 2008-09, <span data-ovxg-only="adj">shrunk</span><span data-ovxg-only="raw" hidden>as observed</span>; then the closest finished comparable and what that player became.</p></details>
     </div>
     <ul class="sj-ov-young dash-skeleton" data-draw="ovYoung" data-source="ovYoung" data-near hidden></ul>
   </section>
   </div>
 
   <div class="sj-tabpanel" id="tab-team" role="tabpanel" aria-labelledby="tabbtn-team" hidden>
-  <section class="sj-section" id="team">
-    <div class="sj-section-head">
-      <h2>Team at 5-on-5, season to date</h2>
-      <p class="sj-note">Each tile is the Sharks' share of that event when both teams have five skaters. 50% is even. Rank is among all NHL teams. The small line is the 10-game rolling share across the season, with the dashed line at 50%. Expected goals, Corsi and Fenwick follow the Adjusted/Raw switch at the top, and the tile also shows the other version. The 90% range is how far the share moves when the season's games are resampled. A last-10 change is "within noise" unless it is bigger than what resampling the games alone produces.</p>
-    </div>
-    <div class="sj-kpis">
-      <div class="sj-kpi" id="kpi-xgf">
-        <div class="sj-kpi-label">xGF%</div>
-        <div class="sj-kpi-what">Expected goals</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="summary" data-field="xgf" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="summary" data-field="xgfRankLabel" data-row="0">—</span> in the NHL · 90% range <span data-draw="sum" data-source="summary" data-field="xgfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="xgfHi" data-row="0">—</span></div>
-        <div class="sj-kpi-meta">Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span> games: <span data-draw="sum" data-source="summary" data-field="xgfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="xgfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="xgfRecentVerdict" data-row="0">—</span></div>
-        <div class="sj-kpi-meta sj-other"><span data-draw="sum" data-source="summary" data-field="xgOtherModeLabel" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="xgfOther" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="xgfOtherRankLabel" data-row="0">—</span>)</div>
-        <div class="sj-spark" data-draw="spark" data-metric="xgf" data-source="trend"></div>
-      </div>
-      <div class="sj-kpi" id="kpi-cf">
-        <div class="sj-kpi-label">Corsi %</div>
-        <div class="sj-kpi-what">All shot attempts</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="summary" data-field="cf" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="summary" data-field="cfRankLabel" data-row="0">—</span> in the NHL · 90% range <span data-draw="sum" data-source="summary" data-field="cfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="cfHi" data-row="0">—</span></div>
-        <div class="sj-kpi-meta">Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span> games: <span data-draw="sum" data-source="summary" data-field="cfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="cfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="cfRecentVerdict" data-row="0">—</span></div>
-        <div class="sj-kpi-meta sj-other"><span data-draw="sum" data-source="summary" data-field="xgOtherModeLabel" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="cfOther" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="cfOtherRankLabel" data-row="0">—</span>)</div>
-        <div class="sj-spark" data-draw="spark" data-metric="cf" data-source="trend"></div>
-      </div>
-      <div class="sj-kpi" id="kpi-ff">
-        <div class="sj-kpi-label">Fenwick %</div>
-        <div class="sj-kpi-what">Unblocked shot attempts</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="summary" data-field="ff" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="summary" data-field="ffRankLabel" data-row="0">—</span> in the NHL · 90% range <span data-draw="sum" data-source="summary" data-field="ffLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="ffHi" data-row="0">—</span></div>
-        <div class="sj-kpi-meta">Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span> games: <span data-draw="sum" data-source="summary" data-field="ffRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="ffRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="ffRecentVerdict" data-row="0">—</span></div>
-        <div class="sj-kpi-meta sj-other"><span data-draw="sum" data-source="summary" data-field="xgOtherModeLabel" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="ffOther" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="ffOtherRankLabel" data-row="0">—</span>)</div>
-        <div class="sj-spark" data-draw="spark" data-metric="ff" data-source="trend"></div>
-      </div>
-      <div class="sj-kpi" id="kpi-scf">
-        <div class="sj-kpi-label">Scoring chances %</div>
-        <div class="sj-kpi-what">Shots worth 0.08+ xG</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="summary" data-field="scf" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="summary" data-field="scfRankLabel" data-row="0">—</span> in the NHL · 90% range <span data-draw="sum" data-source="summary" data-field="scfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="scfHi" data-row="0">—</span></div>
-        <div class="sj-kpi-meta">Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span> games: <span data-draw="sum" data-source="summary" data-field="scfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="scfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="scfRecentVerdict" data-row="0">—</span></div>
-        <div class="sj-spark" data-draw="spark" data-metric="scf" data-source="trend"></div>
-      </div>
-      <div class="sj-kpi" id="kpi-gf">
-        <div class="sj-kpi-label">Goals %</div>
-        <div class="sj-kpi-what">Actual goals</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="summary" data-field="gf" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="summary" data-field="gfRankLabel" data-row="0">—</span> in the NHL · 90% range <span data-draw="sum" data-source="summary" data-field="gfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="gfHi" data-row="0">—</span></div>
-        <div class="sj-kpi-meta">Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span> games: <span data-draw="sum" data-source="summary" data-field="gfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="gfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="gfRecentVerdict" data-row="0">—</span></div>
-        <div class="sj-spark" data-draw="spark" data-metric="gf" data-source="trend"></div>
-      </div>
-    </div>
-    <div class="sj-ozpanel" id="kpi-oz">
-      <div class="sj-ozpanel-num">
-        <div class="sj-kpi-label">5v5 OZ time %</div>
-        <div class="sj-kpi-what">Even-strength time with the puck in the attacking zone</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="oz" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="ozRankLabel" data-row="0">—</span> in the NHL · league median <span data-draw="sum" data-source="standing" data-field="ozMedian" data-row="0">—</span>%</div>
-      </div>
-      <div class="sj-ozpanel-viz">
-        <div class="sj-zonesplit" data-draw="zoneSplit" data-source="standing" role="img" aria-label="Where the puck is while the Sharks play at even strength: offensive, neutral and defensive zone shares"></div>
-        <p class="sj-note">Where the puck is while the Sharks play at even strength, from NHL EDGE puck tracking. More time in the offensive zone means more time attacking and less defending. The black tick is the league median.</p>
-      </div>
-    </div>
-    <p class="sj-subhead">Standings and special teams · NHL official stats</p>
-    <div class="sj-kpis sj-kpis-4" id="standings">
-      <div class="sj-kpi" id="kpi-points">
-        <div class="sj-kpi-label">Points %</div>
-        <div class="sj-kpi-what">Share of possible points</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="pointPct" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="pointPctRankLabel" data-row="0">—</span> in the NHL</div>
-        <div class="sj-kpi-meta">Record <span data-draw="sum" data-source="standing" data-field="record" data-row="0">—</span>, <span data-draw="sum" data-source="standing" data-field="points" data-row="0">—</span> points</div>
-      </div>
-      <div class="sj-kpi" id="kpi-pp">
-        <div class="sj-kpi-label">Power play %</div>
-        <div class="sj-kpi-what">Goals per power-play chance</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="pp" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="ppRankLabel" data-row="0">—</span> in the NHL</div>
-        <div class="sj-kpi-meta">xGF/60 on the PP: <span data-draw="sum" data-source="stTeam" data-field="ppXgf60" data-row="0">—</span> (<span data-draw="sum" data-source="stTeam" data-field="ppXgf60RankLabel" data-row="0">—</span>)</div>
-        <div class="sj-spark" data-draw="spark" data-metric="pp" data-source="stTrend"></div>
-      </div>
-      <div class="sj-kpi" id="kpi-pk">
-        <div class="sj-kpi-label">Penalty kill %</div>
-        <div class="sj-kpi-what">Penalties killed without a goal</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="pk" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="pkRankLabel" data-row="0">—</span> in the NHL</div>
-        <div class="sj-kpi-meta">xGA/60 on the PK: <span data-draw="sum" data-source="stTeam" data-field="pkXga60" data-row="0">—</span> (<span data-draw="sum" data-source="stTeam" data-field="pkXga60RankLabel" data-row="0">—</span>)</div>
-        <div class="sj-spark" data-draw="spark" data-metric="pk" data-source="stTrend"></div>
-      </div>
-      <div class="sj-kpi" id="kpi-fo">
-        <div class="sj-kpi-label">Faceoff %</div>
-        <div class="sj-kpi-what">Draws won</div>
-        <div class="sj-kpi-value"><span class="dash-skeleton" data-draw="sum" data-source="standing" data-field="fo" data-row="0">—</span><span class="sj-kpi-unit">%</span></div>
-        <div class="sj-kpi-meta"><span data-draw="sum" data-source="standing" data-field="foRankLabel" data-row="0">—</span> in the NHL</div>
-      </div>
-    </div>
-    <p class="sj-note">The small line on the power play and penalty kill tiles is the 10-game rolling PP% and PK% (season to date before game 10), from the NHL's per-game counts, with the dashed line at the NHL average for the season. Ten games hold about 30 power plays, so the line moves several points on one or two goals.</p>
-  </section>
-
-  <section class="sj-section" id="trend-section">
-    <div class="sj-section-head">
-      <h2>How the Sharks are trending, game by game</h2>
-      <p class="sj-note">Lines are 10-game rolling 5-on-5 shares (season to date before game 10). Dots are single-game xGF%. The shaded band is the 90% range of the rolling xGF%, from resampling the games in each window: lines that stay inside one another's bands are not clearly different. Point at the chart for each game's score and numbers.</p>
-    </div>
-    <div class="sj-legend">
-      <span><i class="sj-sw" data-swatch="shark"></i>xGF%, 10-game rolling</span>
-      <span><i class="sj-sw sj-sw-band"></i>90% range of the rolling xGF%</span>
-      <span><i class="sj-sw" data-swatch="ink"></i>Corsi %, 10-game rolling</span>
-      <span><i class="sj-sw sj-sw-dot"></i>Single-game xGF%</span>
-      <span><i class="sj-sw sj-sw-dash"></i>50%</span>
-      <span><i class="sj-sw sj-sw-ok"></i><i class="sj-sw sj-sw-bad"></i>Goal differential (lower panel)</span>
-    </div>
-    <div class="sj-chart dash-skeleton" id="trend-chart" data-draw="trend" data-source="trend" style="min-height: 350px"></div>
-    <div class="sj-axis-caps"><span></span><span>Game number →</span></div>
-  </section>
-
   <section class="sj-section" id="league">
     <div class="sj-section-head">
       <h2>How the Sharks compare with the league</h2>
-      <p class="sj-note">Each row places all 32 teams on one measure, with better to the right. The large dot is the Sharks and the gray line is the league median. Point at any dot to see the team.</p>
+      <p class="sj-note">Every team measure, season to date: all 32 teams on each row, better to the right, the Sharks as the large dot.</p>
+      <details class="sj-how"><summary>How to read this</summary>
+        <p>Each row places all 32 teams on one measure, with better to the right. The large dot is the Sharks and the gray line is the league median. Point at any dot to see the team.</p>
+        <p>The 5v5 shares are the Sharks' share of that event when both teams have five skaters; 50% is even. Rank is among all NHL teams. Expected goals, Corsi and Fenwick follow the Adjusted/Raw switch at the top, and the row also shows the other version. The 90% range is how far the share moves when the season's games are resampled. A last-10 change is "within noise" unless it is bigger than what resampling the games alone produces. The small line is the 10-game rolling share across the season, with the dashed line at 50%.</p>
+        <p>The small line on the power play and penalty kill rows is the 10-game rolling PP% and PK% (season to date before game 10), from the NHL's per-game counts, with the dashed line at the NHL average for the season. Ten games hold about 30 power plays, so the line moves several points on one or two goals.</p>
+      </details>
     </div>
-    <div class="sj-league">
-      <figure class="sj-figure" id="league-strips">
-        <h3>Sharks among NHL teams</h3>
-        <div class="sj-strips dash-skeleton" data-source="leagueStrip" role="img" aria-label="Where the Sharks rank among NHL teams on fourteen team measures">
-          <div class="sj-strip-row sj-strip-head"><span></span><span class="sj-strip-ends"><span>← Worse</span><span>Better →</span></span><span class="sj-strip-val">Sharks · rank</span></div>
+    <figure class="sj-figure" id="league-strips">
+      <div class="sj-strips sj-strips-x dash-skeleton" data-source="leagueStrip" role="img" aria-label="Where the Sharks rank among NHL teams on fourteen team measures">
+        <div class="sj-strip-row sj-strip-head"><span></span><span class="sj-strip-ends"><span>← Worse</span><span>Better →</span></span><span class="sj-strip-val">Sharks · rank</span><span class="sj-strip-spark">10-game rolling</span><span class="sj-strip-more">Range, last 10, other version</span></div>
           <div class="sj-strip-row"><span>5v5 GF/60</span><div class="sj-strip" data-draw="strip" data-metric="gf60"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="gf60"></span></div>
           <div class="sj-strip-row"><span>5v5 GA/60</span><div class="sj-strip" data-draw="strip" data-metric="ga60"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="ga60"></span></div>
-          <div class="sj-strip-row"><span>5v5 xGF%</span><div class="sj-strip" data-draw="strip" data-metric="xgf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="xgf"></span></div>
-          <div class="sj-strip-row"><span>5v5 Corsi %</span><div class="sj-strip" data-draw="strip" data-metric="cf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="cf"></span></div>
-          <div class="sj-strip-row"><span>5v5 Fenwick %</span><div class="sj-strip" data-draw="strip" data-metric="ff"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="ff"></span></div>
-          <div class="sj-strip-row"><span>5v5 chances %</span><div class="sj-strip" data-draw="strip" data-metric="scf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="scf"></span></div>
-          <div class="sj-strip-row"><span>5v5 goals %</span><div class="sj-strip" data-draw="strip" data-metric="gf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="gf"></span></div>
-          <div class="sj-strip-row"><span>5v5 OZ time %</span><div class="sj-strip" data-draw="strip" data-metric="oz"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="oz"></span></div>
-          <div class="sj-strip-row"><span>Points %</span><div class="sj-strip" data-draw="strip" data-metric="pointPct"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pointPct"></span></div>
-          <div class="sj-strip-row"><span>Power play %</span><div class="sj-strip" data-draw="strip" data-metric="pp"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pp"></span></div>
+          <div class="sj-strip-row"><span>5v5 xGF%</span><div class="sj-strip" data-draw="strip" data-metric="xgf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="xgf"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="xgf" data-source="trend"></div><span class="sj-strip-more">90% range <span data-draw="sum" data-source="summary" data-field="xgfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="xgfHi" data-row="0">—</span> · <span data-draw="sum" data-source="summary" data-field="xgOtherModeLabel" data-row="0">—</span> <span data-draw="sum" data-source="summary" data-field="xgfOther" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="xgfOtherRankLabel" data-row="0">—</span>)<br>Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="xgfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="xgfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="xgfRecentVerdict" data-row="0">—</span></span></div>
+          <div class="sj-strip-row"><span>5v5 Corsi %</span><div class="sj-strip" data-draw="strip" data-metric="cf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="cf"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="cf" data-source="trend"></div><span class="sj-strip-more">90% range <span data-draw="sum" data-source="summary" data-field="cfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="cfHi" data-row="0">—</span> · <span data-draw="sum" data-source="summary" data-field="xgOtherModeLabel" data-row="0">—</span> <span data-draw="sum" data-source="summary" data-field="cfOther" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="cfOtherRankLabel" data-row="0">—</span>)<br>Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="cfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="cfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="cfRecentVerdict" data-row="0">—</span></span></div>
+          <div class="sj-strip-row"><span>5v5 Fenwick %</span><div class="sj-strip" data-draw="strip" data-metric="ff"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="ff"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="ff" data-source="trend"></div><span class="sj-strip-more">90% range <span data-draw="sum" data-source="summary" data-field="ffLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="ffHi" data-row="0">—</span> · <span data-draw="sum" data-source="summary" data-field="xgOtherModeLabel" data-row="0">—</span> <span data-draw="sum" data-source="summary" data-field="ffOther" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="ffOtherRankLabel" data-row="0">—</span>)<br>Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="ffRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="ffRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="ffRecentVerdict" data-row="0">—</span></span></div>
+          <div class="sj-strip-row"><span>5v5 chances %</span><div class="sj-strip" data-draw="strip" data-metric="scf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="scf"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="scf" data-source="trend"></div><span class="sj-strip-more">90% range <span data-draw="sum" data-source="summary" data-field="scfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="scfHi" data-row="0">—</span><br>Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="scfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="scfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="scfRecentVerdict" data-row="0">—</span></span></div>
+          <div class="sj-strip-row"><span>5v5 goals %</span><div class="sj-strip" data-draw="strip" data-metric="gf"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="gf"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="gf" data-source="trend"></div><span class="sj-strip-more">90% range <span data-draw="sum" data-source="summary" data-field="gfLo" data-row="0">—</span>–<span data-draw="sum" data-source="summary" data-field="gfHi" data-row="0">—</span><br>Last <span data-draw="sum" data-source="summary" data-field="recentGames" data-row="0">—</span>: <span data-draw="sum" data-source="summary" data-field="gfRecent" data-row="0">—</span>% (<span data-draw="sum" data-source="summary" data-field="gfRecentDiff" data-row="0">—</span>), <span data-draw="sum" data-source="summary" data-field="gfRecentVerdict" data-row="0">—</span></span></div>
+          <div class="sj-strip-row"><span>5v5 OZ time %</span><div class="sj-strip" data-draw="strip" data-metric="oz"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="oz"></span><span></span><span class="sj-strip-more">League median <span data-draw="sum" data-source="standing" data-field="ozMedian" data-row="0">—</span>%</span></div>
+          <div class="sj-strip-row"><span>Points %</span><div class="sj-strip" data-draw="strip" data-metric="pointPct"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pointPct"></span><span></span><span class="sj-strip-more">Record <span data-draw="sum" data-source="standing" data-field="record" data-row="0">—</span>, <span data-draw="sum" data-source="standing" data-field="points" data-row="0">—</span> points</span></div>
+          <div class="sj-strip-row"><span>Power play %</span><div class="sj-strip" data-draw="strip" data-metric="pp"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pp"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="pp" data-source="stTrend"></div></div>
           <div class="sj-strip-row"><span>PP xGF/60</span><div class="sj-strip" data-draw="strip" data-metric="ppXgf60"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="ppXgf60"></span></div>
-          <div class="sj-strip-row"><span>Penalty kill %</span><div class="sj-strip" data-draw="strip" data-metric="pk"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pk"></span></div>
+          <div class="sj-strip-row"><span>Penalty kill %</span><div class="sj-strip" data-draw="strip" data-metric="pk"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pk"></span><div class="sj-spark sj-strip-spark" data-draw="spark" data-metric="pk" data-source="stTrend"></div></div>
           <div class="sj-strip-row"><span>PK xGA/60</span><div class="sj-strip" data-draw="strip" data-metric="pkXga60"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="pkXga60"></span></div>
           <div class="sj-strip-row"><span>Faceoff %</span><div class="sj-strip" data-draw="strip" data-metric="fo"></div><span class="sj-strip-val" data-draw="stripVal" data-metric="fo"></span></div>
-        </div>
+      </div>
+      <p class="sj-credit">Data: MoneyPuck.com (5-on-5 and special-teams rates), NHL EDGE (OZ time), NHL official stats (points, power play, penalty kill, faceoffs)</p>
+    </figure>
+    <div class="sj-grid2">
+      <figure class="sj-figure" id="kpi-oz">
+        <h3>Where the puck is at even strength</h3>
+        <div class="sj-zonesplit" data-draw="zoneSplit" data-source="standing" role="img" aria-label="Where the puck is while the Sharks play at even strength: offensive, neutral and defensive zone shares"></div>
+        <p class="sj-note">From NHL EDGE puck tracking. More time in the offensive zone means more time attacking and less defending. The black tick is the league median.</p>
       </figure>
       <figure class="sj-figure" id="league-scatter">
         <div class="sj-figure-head">
@@ -294,6 +203,7 @@
         <div class="sj-axis-caps" data-ratesview-only="goals" hidden><span>↑ Fewer goals against per 60</span><span>More goals for per 60 →</span></div>
       </figure>
     </div>
+    <p class="sj-ov-more"><button type="button" class="sj-linkbtn" data-goto="overview-trend" data-goto-lens="ovtrend=shares">Game by game: xGF% and Corsi %, 10-game rolling →</button></p>
   </section>
   </div>
 
@@ -301,7 +211,8 @@
   <section class="sj-section" id="shots">
     <div class="sj-section-head">
       <h2>Where the shots come from</h2>
-      <p class="sj-note">Every unblocked shot attempt (goals, saves and misses; blocked shots are left out because their recorded location is the block, not the shot), placed where it was taken, spread over about 10 feet and turned into a rate per 60 minutes. Each map is the Sharks minus the NHL average at the same strength, with the net at the top. Pointing at the ice gives the local rate against the league.</p>
+      <p class="sj-note">Unblocked shot attempts as a rate per 60 minutes: each map is the Sharks minus the NHL average at the same strength, with the net at the top.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Every unblocked shot attempt (goals, saves and misses; blocked shots are left out because their recorded location is the block, not the shot), placed where it was taken, spread over about 10 feet and turned into a rate per 60 minutes. Pointing at the ice gives the local rate against the league.</p></details>
     </div>
     <div class="sj-controls" id="shot-controls">
       <div class="sj-seg" role="group" aria-label="Strength" data-group="shotst">
@@ -336,7 +247,8 @@
     </div>
     <figure class="sj-figure" id="slot-zones">
       <h3>Slot and inner slot</h3>
-      <p class="sj-note">The slot is the "home plate" from the goal posts out to the faceoff dots and straight on to the tops of the circles; the inner slot is its part below the dots, from the posts out to 11 feet either side of the middle. Both are drawn dashed on the maps. They are public stand-ins: tracking companies such as Stathletes draw their own. Rank is among the NHL's teams, 1st = most, at the strength picked above; shading shows whether that is good (teal) or bad (red) for the Sharks.</p>
+      <p class="sj-note">The slot is the "home plate" from the goal posts out to the faceoff dots and straight on to the tops of the circles; the inner slot is its part below the dots, from the posts out to 11 feet either side of the middle. Both are drawn dashed on the maps.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>They are public stand-ins: tracking companies such as Stathletes draw their own. Rank is among the NHL's teams, 1st = most, at the strength picked above; shading shows whether that is good (teal) or bad (red) for the Sharks.</p></details>
       <p class="sj-note" data-draw="slotCheck">—</p>
       <div class="sj-tablewrap dash-skeleton">
         <table class="sj-table" id="slot-table" data-source="slotTable" data-row-key="rowId">
@@ -351,12 +263,14 @@
   <section class="sj-section" id="shot-mix">
     <div class="sj-section-head">
       <h2>How the chances start</h2>
-      <p class="sj-note">Each 5-on-5 unblocked attempt goes in one class by what happened just before it: a rebound, a rush, a faceoff in the zone, or other in-zone play (the cycle and forecheck, which public data can't tell apart). The rules are in the definitions below. Rush and faceoff go by the last recorded event, so a carry-in with nothing recorded on the way counts as other in-zone play.</p>
+      <p class="sj-note">Each 5-on-5 unblocked attempt goes in one class by what happened just before it: a rebound, a rush, a faceoff in the zone, or other in-zone play (the cycle and forecheck, which public data can't tell apart).</p>
+      <details class="sj-how"><summary>How to read this</summary><p>The rules are in the definitions below. Rush and faceoff go by the last recorded event, so a carry-in with nothing recorded on the way counts as other in-zone play.</p></details>
     </div>
     <p class="sj-note" data-draw="mixLede">—</p>
     <figure class="sj-figure" id="mix-classes">
       <h3>Share of attempts and expected goals by class</h3>
-      <p class="sj-note">Shares are of the team's own 5-on-5 attempts or expected goals. Rank is among the NHL's teams, 1st = largest; the xG/60 rank is shaded teal where it helps the Sharks and red where it hurts. Shooting % (Sharks shots) and save % (shots against) are goals on shots on goal, and they are noisy on samples this small. The luck range is where an average shooter or goalie lands 9 times in 10 on the same number of shots at the NHL rate for the class; a figure inside it says nothing yet, and only figures outside it are shaded.</p>
+      <p class="sj-note">Shares are of the team's own 5-on-5 attempts or expected goals. Rank is among the NHL's teams, 1st = largest; the xG/60 rank is shaded teal where it helps the Sharks and red where it hurts.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Shooting % (Sharks shots) and save % (shots against) are goals on shots on goal, and they are noisy on samples this small. The luck range is where an average shooter or goalie lands 9 times in 10 on the same number of shots at the NHL rate for the class; a figure inside it says nothing yet, and only figures outside it are shaded.</p></details>
       <div class="sj-tablewrap dash-skeleton">
         <table class="sj-table" id="mix-table" data-source="shotMix" data-row-key="rowId">
           <thead><tr><th data-field="label" class="sj-left">Class</th><th data-field="attShare">Attempts %</th><th data-field="attShareLg">NHL</th><th data-field="attShareRank">Rank</th><th data-field="xgShare" class="sj-sep">xG %</th><th data-field="xgShareLg">NHL</th><th data-field="xgShareRank">Rank</th><th data-field="xg60" class="sj-sep">xG/60</th><th data-field="xg60Lg">NHL</th><th data-field="xg60Rank">Rank</th><th data-field="sog" class="sj-sep">On goal</th><th data-field="finPct">Sh% / Sv% (noisy)</th><th data-field="finPctLg">NHL</th><th data-field="finRange">Luck range</th></tr></thead>
@@ -376,7 +290,8 @@
     </figure>
     <figure class="sj-figure" id="mix-types">
       <h3>Shot types</h3>
-      <p class="sj-note">Share of 5-on-5 unblocked attempts by shot type, against the NHL. Point at a row for the share of expected goals too. The scorer at the Sharks' home rink logs few snap shots and many wrist shots (about 5% snaps in San Jose home games in every season since 2021-22, against 12–25% on the road), so read wrist and snap together: the tooltip on either row gives the two combined.</p>
+      <p class="sj-note">Share of 5-on-5 unblocked attempts by shot type, against the NHL. Point at a row for the share of expected goals too.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>The scorer at the Sharks' home rink logs few snap shots and many wrist shots (about 5% snaps in San Jose home games in every season since 2021-22, against 12–25% on the road), so read wrist and snap together: the tooltip on either row gives the two combined.</p></details>
       <div class="sj-grid2">
         <div class="sj-chart dash-skeleton" data-draw="typeMix" data-side="for" data-source="shotTeams" style="min-height: 120px"></div>
         <div class="sj-chart dash-skeleton" data-draw="typeMix" data-side="against" data-source="shotTeams" style="min-height: 120px"></div>
@@ -390,7 +305,8 @@
           <button type="button" data-value="xg" aria-pressed="false">Expected goals</button>
         </div>
       </div>
-      <p class="sj-note">Per 60 minutes of the skater's own 5-on-5 time in Sharks games, for skaters with 100+ minutes. Shading compares each figure with the NHL average for the position, in the rows at the bottom. A rush or faceoff column rests on a handful of shots per skater: read only the big gaps.</p>
+      <p class="sj-note">Per 60 minutes of the skater's own 5-on-5 time in Sharks games, for skaters with 100+ minutes.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Shading compares each figure with the NHL average for the position, in the rows at the bottom. A rush or faceoff column rests on a handful of shots per skater: read only the big gaps.</p></details>
       <div class="sj-tablewrap dash-skeleton" data-mixskmetric-only="att">
         <table class="sj-table" id="mix-skaters-att" data-source="skaterMix" data-row-key="rowId">
           <thead><tr><th data-field="name" class="sj-left">Skater</th><th data-field="pos">Pos</th><th data-field="toi">5v5 min</th><th data-field="a60All" class="sj-sep">All</th><th data-field="a60Reb">Rebound</th><th data-field="a60Rush">Rush</th><th data-field="a60Fo">Off a faceoff</th><th data-field="a60Rest">Other in-zone</th><th data-field="g" class="sj-sep">Goals</th></tr></thead>
@@ -444,7 +360,7 @@
         </div>
         <p class="sj-note" data-view-only="results" hidden>Right of the dashed line, the Sharks out-chance opponents with this player on the ice. Above it, they outscore them. Far from the diagonal usually means luck that evens out.</p>
         <p class="sj-note" data-view-only="offdef">Expected goals for and against per 60 minutes with this player on the ice. Up and right is better. Dashed lines are the NHL average rate.</p>
-        <p class="sj-note">One dot per skater: their on-ice numbers for the time span picked above, the season to date or the team's last 10 games, as they happened. Expected goals follow the Adjusted/Raw switch at the top.</p>
+        <details class="sj-how"><summary>How to read this</summary><p>One dot per skater: their on-ice numbers for the time span picked above, the season to date or the team's last 10 games, as they happened. Expected goals follow the Adjusted/Raw switch at the top.</p></details>
         <div class="sj-legend">
           <span><i class="sj-sw sj-sw-dot" data-swatch="ink"></i>Forwards</span>
           <span><i class="sj-sw sj-sw-dot" data-swatch="orange"></i>Defence</span>
@@ -477,8 +393,99 @@
         <div class="sj-bars dash-skeleton" id="relative-impact-chart" data-draw="relbars" data-source="players" role="list" aria-label="Relative xGF% by skater"></div>
       </figure>
     </div>
+  </section>
 
-    <figure class="sj-figure sj-ozfig" id="zone-time">
+  <section class="sj-section" id="skater-measures">
+    <div class="sj-section-head">
+      <h2>Every skater, one measure at a time</h2>
+      <p class="sj-note">Pick a measure to chart it for every skater. The table has every number at once.</p>
+    </div>
+    <div class="sj-seg sj-seg-wrap" role="group" aria-label="Measure" data-group="skset" data-lens>
+      <button type="button" data-value="table" aria-pressed="true">All numbers</button>
+      <button type="button" data-value="scoring" aria-pressed="false">Scoring</button>
+      <button type="button" data-value="pdo" aria-pressed="false">PDO</button>
+      <button type="button" data-value="zone" aria-pressed="false">Zone time</button>
+      <button type="button" data-value="comp" aria-pressed="false">Competition</button>
+      <button type="button" data-value="skating" aria-pressed="false">Skating</button>
+      <button type="button" data-value="discipline" aria-pressed="false">Discipline</button>
+    </div>
+    <div class="sj-figure" id="player-table-block" data-skset-only="table">
+      <div class="sj-figure-head">
+        <h3>All skaters</h3>
+        <div class="sj-controls">
+          <div class="sj-seg" role="group" aria-label="Columns" data-group="ptcols">
+            <button type="button" data-value="all" aria-pressed="true">All columns</button>
+            <button type="button" data-value="scoring" aria-pressed="false">Scoring</button>
+            <button type="button" data-value="5v5" aria-pressed="false">5v5 on-ice</button>
+          </div>
+          <div class="sj-seg" role="group" aria-label="Shrunk columns" data-group="shr" data-xg-only="adj" hidden>
+            <button type="button" data-value="off" aria-pressed="true">Observed</button>
+            <button type="button" data-value="on" aria-pressed="false">Add shrunk</button>
+          </div>
+        </div>
+      </div>
+      <p class="sj-note">Select a column to sort, or a name to open that player's page.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>Scoring, ice time and individual xG are all situations. Shares, PDO and rates are 5-on-5. Teal and red shading shows distance from even. 5v5 OZ% is NHL EDGE's even-strength offensive-zone time, season to date, shaded against the NHL average at the skater's position.<span data-xg-only="adj" hidden> "Add shrunk" shows xGF%, Rel xGF and P/60 pulled toward the position average by sample size; point at one for its 90% range.</span> Faded rows have fewer 5v5 minutes than it takes for half of their xGF% to be signal.</p></details>
+      <div class="sj-tablewrap dash-skeleton">
+        <table class="sj-table sj-sortable" id="player-table" data-source="players" data-row-key="rowId">
+          <thead>
+            <tr>
+              <th data-field="name" data-sort="text"><button type="button"><span class="sj-th-sit">&nbsp;</span><span class="sj-th-name">Player</span></button></th>
+              <th data-field="pos" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-sit">&nbsp;</span><span class="sj-th-name">Pos</span></button></th>
+              <th data-field="gp"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">GP</span></button></th>
+              <th data-field="toiGP" aria-sort="descending"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">TOI/GP</span></button></th>
+              <th data-field="g" data-cols="scoring"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">G</span></button></th>
+              <th data-field="a" data-cols="scoring"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">A</span></button></th>
+              <th data-field="p" data-cols="scoring"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">P</span></button></th>
+              <th data-field="gsgp" data-cols="scoring"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">GS/GP</span></button></th>
+              <th data-field="ixg" data-cols="scoring"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">ixG</span></button></th>
+              <th data-field="gax" data-cols="scoring"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">G−ixG</span></button></th>
+              <th data-field="cf" data-cols="5v5" class="sj-sep"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">CF%</span></button></th>
+              <th data-field="ff" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">FF%</span></button></th>
+              <th data-field="scf" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">SCF%</span></button></th>
+              <th data-field="xgf" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">xGF%</span></button></th>
+              <th data-field="xgfShr" data-cols="5v5" class="sj-shr" data-shr-only="on" hidden><button type="button"><span class="sj-th-sit">Shrunk</span><span class="sj-th-name">xGF%</span></button></th>
+              <th data-field="gf" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">GF%</span></button></th>
+              <th data-field="relxgf" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">Rel xGF</span></button></th>
+              <th data-field="relxgfShr" data-cols="5v5" class="sj-shr" data-shr-only="on" hidden><button type="button"><span class="sj-th-sit">Shrunk</span><span class="sj-th-name">Rel xGF</span></button></th>
+              <th data-field="oz" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">OZ%</span></button></th>
+              <th data-field="pdo" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">PDO</span></button></th>
+              <th data-field="p60" data-cols="scoring"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">P/60</span></button></th>
+              <th data-field="p60Shr" data-cols="scoring" class="sj-shr" data-shr-only="on" hidden><button type="button"><span class="sj-th-sit">Shrunk</span><span class="sj-th-name">P/60</span></button></th>
+              <th data-field="isc60" data-cols="scoring"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">iSC/60</span></button></th>
+              <th data-field="toi5" data-cols="5v5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">TOI (min)</span></button></th>
+            </tr>
+          </thead>
+          <tbody data-draw="ptable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <figure class="sj-figure" id="scoring" data-skset-only="scoring" hidden>
+      <h3>Scoring</h3>
+      <p class="sj-note">Goals and assists in all situations, sorted by points.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>The gray figure after the total is individual expected goals (ixG), the goals the skater's own shots would score on average.</p></details>
+      <div class="sj-legend">
+        <span><i class="sj-sw sj-sw-ok" data-swatch="orange"></i>Goals</span>
+        <span><i class="sj-sw sj-sw-ok" data-swatch="ink"></i>Assists</span>
+      </div>
+      <div class="sj-hbars dash-skeleton" id="scoring-chart" data-draw="scoring" data-source="players" role="list" aria-label="Goals and assists by skater"></div>
+    </figure>
+
+    <figure class="sj-figure" id="pdo-watch" data-skset-only="pdo" hidden>
+      <h3>PDO regression watch</h3>
+      <p class="sj-note">PDO is on-ice shooting % plus save % at 5-on-5, season to date.</p>
+      <details class="sj-how"><summary>How to read this</summary><p>The gray band is where 90% of average players would land on the same number of shots from luck alone. A dot outside it is running hot or cold, and history says it drifts back toward 1.000. Uses the position and minimum-minutes filters above.</p></details>
+      <div class="sj-legend">
+        <span><i class="sj-sw sj-sw-luck"></i>90% luck range on these shots</span>
+        <span><i class="sj-sw sj-sw-dot" data-swatch="orange"></i>Outside it</span>
+        <span><i class="sj-sw sj-sw-dot"></i>Inside it</span>
+      </div>
+      <div class="sj-bars dash-skeleton" id="pdo-watch-chart" data-draw="pdoWatch" data-source="pdoWatch" role="list" aria-label="5-on-5 PDO by skater against the range luck alone gives"></div>
+      <p class="sj-credit">Data: MoneyPuck.com</p>
+    </figure>
+
+    <figure class="sj-figure sj-ozfig" id="zone-time" data-skset-only="zone" hidden>
       <div class="sj-figure-head">
         <h3>Who tilts the ice: 5v5 offensive-zone time</h3>
         <div class="sj-seg" role="group" aria-label="Zone time view" data-group="zoneview">
@@ -486,8 +493,13 @@
           <button type="button" data-value="starts" aria-pressed="false">Against zone starts</button>
         </div>
       </div>
-      <p class="sj-note" data-zoneview-only="rank">Every Sharks skater ranked by the share of their even-strength ice time with the puck in the offensive zone, from NHL EDGE puck tracking. The gray tick is the NHL average for the skater's position (<span data-draw="ozAvg" data-group="F">—</span>% for forwards, <span data-draw="ozAvg" data-group="D">—</span>% for defencemen); the line runs from it to the skater. The gray figure is EDGE's percentile at the skater's position. Select a name to open that skater's page.</p>
-      <p class="sj-note" data-zoneview-only="starts" hidden>The same offensive-zone time, against where the skater's shifts start: the share of their faceoff shift starts that come in the offensive zone. Far right is a sheltered, offence-first role; far left means many defensive-zone draws. Up and left is the impressive corner: the skater tilts the ice without the help of easy starts. Dashed lines are the medians of the skaters shown. The solid line is the trend across them, fit with more weight on skaters with more 5v5 ice time: a skater above it gets more offensive-zone time than their starts alone would predict.</p>
+      <p class="sj-note" data-zoneview-only="rank">Every Sharks skater ranked by the share of their even-strength ice time with the puck in the offensive zone, from NHL EDGE puck tracking.</p>
+      <p class="sj-note" data-zoneview-only="starts" hidden>The same offensive-zone time, against where the skater's shifts start: the share of their faceoff shift starts that come in the offensive zone.</p>
+      <details class="sj-how"><summary>How to read this</summary>
+        <p data-zoneview-only="rank">The gray tick is the NHL average for the skater's position (<span data-draw="ozAvg" data-group="F">—</span>% for forwards, <span data-draw="ozAvg" data-group="D">—</span>% for defencemen); the line runs from it to the skater. The gray figure is EDGE's percentile at the skater's position. Select a name to open that skater's page.</p>
+        <p data-zoneview-only="starts" hidden>Far right is a sheltered, offence-first role; far left means many defensive-zone draws. Up and left is the impressive corner: the skater tilts the ice without the help of easy starts. Dashed lines are the medians of the skaters shown. The solid line is the trend across them, fit with more weight on skaters with more 5v5 ice time: a skater above it gets more offensive-zone time than their starts alone would predict.</p>
+        <p>Season to date. It follows the position filter and ice-time minimum, not the last-10 toggle, because EDGE has no game-by-game splits.</p>
+      </details>
       <div class="sj-legend" data-zoneview-only="rank">
         <span><i class="sj-sw sj-sw-dot sj-oz-sw-dot"></i>Skater</span>
         <span><i class="sj-oz-sw-tick"></i>NHL average at the skater's position</span>
@@ -508,83 +520,59 @@
         <span class="sj-quad sj-q-br" data-zoneview-only="starts" hidden>Sheltered starts, still pinned back</span>
       </div>
       <div class="sj-axis-caps" data-zoneview-only="starts" hidden><span>↑ 5v5 offensive-zone time %</span><span>Share of faceoff starts in the offensive zone →</span></div>
-      <p class="sj-note">Season to date. It follows the position filter and ice-time minimum, not the last-10 toggle, because EDGE has no game-by-game splits.</p>
     </figure>
 
-    <figure class="sj-figure" id="pdo-watch">
-      <h3>PDO regression watch</h3>
-      <p class="sj-note">PDO is on-ice shooting % plus save % at 5-on-5, season to date. The gray band is where 90% of average players would land on the same number of shots from luck alone. A dot outside it is running hot or cold, and history says it drifts back toward 1.000. Uses the position and minimum-minutes filters above.</p>
-      <div class="sj-legend">
-        <span><i class="sj-sw sj-sw-luck"></i>90% luck range on these shots</span>
-        <span><i class="sj-sw sj-sw-dot" data-swatch="orange"></i>Outside it</span>
-        <span><i class="sj-sw sj-sw-dot"></i>Inside it</span>
-      </div>
-      <div class="sj-bars dash-skeleton" id="pdo-watch-chart" data-draw="pdoWatch" data-source="pdoWatch" role="list" aria-label="5-on-5 PDO by skater against the range luck alone gives"></div>
-      <p class="sj-credit">Data: MoneyPuck.com</p>
-    </figure>
-
-    <figure class="sj-figure" id="scoring">
-      <h3>Scoring</h3>
-      <p class="sj-note">Goals and assists in all situations, sorted by points. The gray figure after the total is individual expected goals (ixG), the goals the skater's own shots would score on average.</p>
-      <div class="sj-legend">
-        <span><i class="sj-sw sj-sw-ok" data-swatch="orange"></i>Goals</span>
-        <span><i class="sj-sw sj-sw-ok" data-swatch="ink"></i>Assists</span>
-      </div>
-      <div class="sj-hbars dash-skeleton" id="scoring-chart" data-draw="scoring" data-source="players" role="list" aria-label="Goals and assists by skater"></div>
-    </figure>
-
-    <div class="sj-figure" id="player-table-block">
+    <figure class="sj-figure sj-units" id="skater-comp" data-skset-only="comp" hidden>
       <div class="sj-figure-head">
-        <h3>All skaters</h3>
-        <div class="sj-seg" role="group" aria-label="Shrunk columns" data-group="shr" data-xg-only="adj" hidden>
-          <button type="button" data-value="off" aria-pressed="true">Observed</button>
-          <button type="button" data-value="on" aria-pressed="false">Add shrunk</button>
+        <h3>Who each skater plays against</h3>
+        <div class="sj-seg" role="group" aria-label="Sort skaters by" data-group="compsortsk">
+          <button type="button" data-value="toi" aria-pressed="true">Most used</button>
+          <button type="button" data-value="top" aria-pressed="false">Most time vs top lines</button>
         </div>
       </div>
-      <p class="sj-note">Select a column to sort, or a name to open that player's page. Scoring, ice time and individual xG are all situations. Shares, PDO and rates are 5-on-5. Teal and red shading shows distance from even. 5v5 OZ% is NHL EDGE's even-strength offensive-zone time, season to date, shaded against the NHL average at the skater's position.<span data-xg-only="adj" hidden> "Add shrunk" shows xGF%, Rel xGF and P/60 pulled toward the position average by sample size; point at one for its 90% range.</span> Faded rows have fewer 5v5 minutes than it takes for half of their xGF% to be signal.</p>
+      <p class="sj-note">5-on-5 time against opponents' top, middle and depth lines, and on-ice xGF% against each, for skaters with 100+ minutes.</p>
+      <details class="sj-how"><summary>How to read this</summary>
+        <p>Every opponent's forwards are ranked by their 5-on-5 minutes a game: the three most-used make its top line, the next three its middle line, the rest its depth. Play counts as against a top line when at least two of the opposing forwards on the ice are top-line forwards (depth likewise; middle otherwise). It comes from both teams' NHL shift charts. It describes who they faced; it doesn't adjust anyone's numbers for it. Expected goals follow the Adjusted/Raw switch (Adjusted here means flurry-discounted).</p>
+        <p>A dark segment that ends past the dashed line means more time against top lines than the Sharks get as a team. xGF% is teal above 50% and red below; faded cells have fewer than 20 minutes behind them. Hover or tap a row for minutes, and for how much the opposing forwards play.</p>
+      </details>
+      <div class="sj-legend">
+        <span><i class="sj-sw sj-qc-sw sj-qc-top"></i>vs top lines</span>
+        <span><i class="sj-sw sj-qc-sw sj-qc-mid"></i>vs middle lines</span>
+        <span><i class="sj-sw sj-qc-sw sj-qc-depth"></i>vs depth</span>
+        <span><i class="sj-sw sj-sw-dash"></i>Sharks overall vs top lines: <span data-draw="compTeam" data-source="unitComp">—</span></span>
+      </div>
+      <div>
+        <div class="sj-qc-row sj-qc-head" aria-hidden="true"><span class="sj-u-name">Skater</span><span class="sj-u-num">Min</span><span>Share of 5-on-5 time</span><span class="sj-u-num">vs top</span><span class="sj-qc-xs"><span class="sj-qc-cap">On-ice xGF%</span><span class="sj-qc-x">All</span><span class="sj-qc-x">vs top</span><span class="sj-qc-x">vs mid</span><span class="sj-qc-x">vs depth</span></span></div>
+        <div class="sj-qc-list dash-skeleton" data-draw="compList" data-unit="skater" data-source="unitComp" role="list" aria-label="Time against each kind of opposing line and xGF% against each, by skater"></div>
+      </div>
+      <details class="sj-tableview"><summary>Show as table</summary>
       <div class="sj-tablewrap dash-skeleton">
-        <table class="sj-table sj-sortable" id="player-table" data-source="players" data-row-key="rowId">
-          <thead>
-            <tr>
-              <th data-field="name" data-sort="text"><button type="button"><span class="sj-th-sit">&nbsp;</span><span class="sj-th-name">Player</span></button></th>
-              <th data-field="pos" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-sit">&nbsp;</span><span class="sj-th-name">Pos</span></button></th>
-              <th data-field="gp"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">GP</span></button></th>
-              <th data-field="toiGP" aria-sort="descending"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">TOI/GP</span></button></th>
-              <th data-field="g"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">G</span></button></th>
-              <th data-field="a"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">A</span></button></th>
-              <th data-field="p"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">P</span></button></th>
-              <th data-field="gsgp"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">GS/GP</span></button></th>
-              <th data-field="ixg"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">ixG</span></button></th>
-              <th data-field="gax"><button type="button"><span class="sj-th-sit">All</span><span class="sj-th-name">G−ixG</span></button></th>
-              <th data-field="cf" class="sj-sep"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">CF%</span></button></th>
-              <th data-field="ff"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">FF%</span></button></th>
-              <th data-field="scf"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">SCF%</span></button></th>
-              <th data-field="xgf"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">xGF%</span></button></th>
-              <th data-field="xgfShr" class="sj-shr" data-shr-only="on" hidden><button type="button"><span class="sj-th-sit">Shrunk</span><span class="sj-th-name">xGF%</span></button></th>
-              <th data-field="gf"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">GF%</span></button></th>
-              <th data-field="relxgf"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">Rel xGF</span></button></th>
-              <th data-field="relxgfShr" class="sj-shr" data-shr-only="on" hidden><button type="button"><span class="sj-th-sit">Shrunk</span><span class="sj-th-name">Rel xGF</span></button></th>
-              <th data-field="oz"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">OZ%</span></button></th>
-              <th data-field="pdo"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">PDO</span></button></th>
-              <th data-field="p60"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">P/60</span></button></th>
-              <th data-field="p60Shr" class="sj-shr" data-shr-only="on" hidden><button type="button"><span class="sj-th-sit">Shrunk</span><span class="sj-th-name">P/60</span></button></th>
-              <th data-field="isc60"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">iSC/60</span></button></th>
-              <th data-field="toi5"><button type="button"><span class="sj-th-sit">5v5</span><span class="sj-th-name">TOI (min)</span></button></th>
-            </tr>
-          </thead>
-          <tbody data-draw="ptable"></tbody>
+        <table class="sj-table sj-sortable" data-source="unitComp" data-row-key="rowId">
+          <thead><tr>
+            <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Name</span></button></th>
+            <th data-field="qcMin"><button type="button"><span class="sj-th-name">Min</span></button></th>
+            <th data-field="qcTop" class="sj-sep"><button type="button"><span class="sj-th-name">% vs top</span></button></th>
+            <th data-field="qcMid"><button type="button"><span class="sj-th-name">% vs mid</span></button></th>
+            <th data-field="qcDepth"><button type="button"><span class="sj-th-name">% vs depth</span></button></th>
+            <th data-field="qcOppF"><button type="button"><span class="sj-th-name">Opp. F min/GP</span></button></th>
+            <th data-field="qcXgf" class="sj-sep"><button type="button"><span class="sj-th-name">xGF%</span></button></th>
+            <th data-field="qcXgfTop"><button type="button"><span class="sj-th-name">xGF% vs top</span></button></th>
+            <th data-field="qcXgfMid"><button type="button"><span class="sj-th-name">vs mid</span></button></th>
+            <th data-field="qcXgfDepth"><button type="button"><span class="sj-th-name">vs depth</span></button></th>
+            <th data-field="qcTopMin" class="sj-sep"><button type="button"><span class="sj-th-name">Min vs top</span></button></th>
+            <th data-field="qcMidMin"><button type="button"><span class="sj-th-name">Min vs mid</span></button></th>
+            <th data-field="qcDepthMin"><button type="button"><span class="sj-th-name">Min vs depth</span></button></th>
+          </tr></thead>
+          <tbody data-draw="compRows" data-unit="skater"></tbody>
         </table>
       </div>
-    </div>
-  </section>
+      </details>
+      <p class="sj-credit">Data: NHL shift charts and time-on-ice reports, MoneyPuck.com</p>
+    </figure>
 
-  <section class="sj-section" id="skating">
-    <div class="sj-section-head">
-      <h2>Skating, discipline and puck battles</h2>
-      <p class="sj-note">Tracking numbers come from NHL EDGE, the league's puck and player tracking. Discipline and puck battles come from MoneyPuck's copy of the NHL's event data.</p>
-    </div>
-    <figure class="sj-figure" id="tracking-table">
+    <figure class="sj-figure" id="tracking-table" data-skset-only="skating" hidden>
       <h3>Skating and tracking (NHL EDGE)</h3>
+      <p class="sj-note">From NHL EDGE, the league's puck and player tracking.</p>
       <div class="sj-scale"><span>Shading is EDGE's league percentile at the player's position. Select a column to sort.</span>
         <span class="sj-scale-ramp" aria-hidden="true"><i style="background: color-mix(in srgb, var(--sj-bad) 55%, transparent)"></i><i style="background: color-mix(in srgb, var(--sj-bad) 25%, transparent)"></i><i style="background: var(--color-panel)"></i><i style="background: color-mix(in srgb, var(--sj-good) 25%, transparent)"></i><i style="background: color-mix(in srgb, var(--sj-good) 55%, transparent)"></i></span>
         <span>Bottom of the league → top</span></div>
@@ -603,6 +591,8 @@
         </table>
       </div>
     </figure>
+    <div class="sj-stack" data-skset-only="discipline" hidden>
+    <p class="sj-note">Discipline, puck battles and faceoffs come from MoneyPuck's copy of the NHL's event data.</p>
     <div class="sj-grid2">
       <figure class="sj-figure" id="penalties-chart-fig">
         <h3>Penalties drawn and taken</h3>
@@ -646,7 +636,9 @@
       </details>
       <p class="sj-note">FO% shows for skaters with 50+ faceoffs. Hits and blocks count effort and usage as much as quality: players who chase the puck more get more of both.</p>
     </figure>
+    </div>
   </section>
+
   </div>
 
   <div class="sj-tabpanel" id="tab-player" role="tabpanel" aria-labelledby="tabbtn-player" hidden>
@@ -696,7 +688,7 @@
         </div>
       </div>
       <div class="sj-pdzone-strip"><span>All Sharks skaters</span><div class="sj-strip" data-draw="pdZoneStrip" data-source="tracking"></div></div>
-      <p class="sj-pdzone-more"><button type="button" class="sj-linkbtn" data-goto="zone-time">Compare every Sharks skater's OZ time →</button></p>
+      <p class="sj-pdzone-more"><button type="button" class="sj-linkbtn" data-goto="zone-time" data-goto-lens="skset=zone">Compare every Sharks skater's OZ time →</button></p>
     </figure>
     <figure class="sj-figure" id="pd-comp">
       <h3>Who this skater plays against</h3>
@@ -731,7 +723,7 @@
           <tbody data-draw="pdCompXg"></tbody>
         </table>
       </div>
-      <p class="sj-pdzone-more"><button type="button" class="sj-linkbtn" data-goto="line-comp">Compare every line, pairing and skater →</button></p>
+      <p class="sj-pdzone-more"><button type="button" class="sj-linkbtn" data-goto="skater-comp" data-goto-lens="skset=comp">Compare every Sharks skater →</button></p>
     </figure>
     <div class="sj-grid2">
       <figure class="sj-figure" id="pd-percentiles">
@@ -945,17 +937,45 @@
   <section class="sj-section" id="lines">
     <div class="sj-section-head">
       <h2>Lines and pairings at 5-on-5</h2>
-      <p class="sj-note">Every combination with at least <span data-draw="sliderVal" data-for="unit-min" data-bare="1">—</span> minutes together, from the most used down. Drag the slider to change the minimum; MoneyPuck publishes combinations with 10 or more minutes. The filled dot is their xGF%<span data-xg-only="adj" hidden>, pulled toward 50% by how few minutes they have together, with the thin line its 90% range and the small gray mark the observed value</span><span data-xg-only="raw">, as it happened</span>; the ring is their Corsi %. Right of the dashed 50% line, they out-chance opponents. A value beyond the scale shows as an arrow at its edge. Faded rows have fewer minutes than it takes for half of their xGF% to be signal<span data-xg-only="adj" hidden>, and the xGF% column and sorting use the shrunk value</span>.</p>
+      <p class="sj-note">Each line or pairing once. Switch the view for its results, its chance quality or who it faced; select a row to see it in detail below.</p>
+      <details class="sj-how"><summary>How to read this</summary>
+        <p><b>Results.</b> Every combination with at least <span data-draw="sliderVal" data-for="unit-min" data-bare="1">—</span> minutes together, from the most used down. Drag the slider to change the minimum; MoneyPuck publishes combinations with 10 or more minutes. The filled dot is their xGF%<span data-xg-only="adj" hidden>, pulled toward 50% by how few minutes they have together, with the thin line its 90% range and the small gray mark the observed value</span><span data-xg-only="raw">, as it happened</span>; the ring is their Corsi %. Right of the dashed 50% line, they out-chance opponents. A value beyond the scale shows as an arrow at its edge. Faded rows have fewer minutes than it takes for half of their xGF% to be signal<span data-xg-only="adj" hidden>, and the xGF% column and sorting use the shrunk value</span>.</p>
+        <p><b>Chance quality.</b> How dangerous the chances were, for and against, with each line or pairing on the ice at 5-on-5. MoneyPuck sorts every unblocked shot attempt by its chance of becoming a goal: high danger is 20% or better, medium 8 to 20%, low under 8%. Counts are as they happened, so the Adjusted/Raw switch doesn't change them. High-danger chances are rare, and most lines have only a handful, so read each share with its count and its 90% range. Faded rows have fewer than 10 chances at the level shown, for and against together.</p>
+        <p><b>Competition.</b> Who each line and pairing played against at 5-on-5, and how they did against each. Every opponent's forwards are ranked by their 5-on-5 minutes a game: the three most-used make its top line, the next three its middle line, the rest its depth. Play counts as against a top line when at least two of the opposing forwards on the ice are top-line forwards (depth likewise; middle otherwise). It comes from both teams' NHL shift charts. It describes who they faced; it doesn't adjust anyone's numbers for it. Expected goals follow the Adjusted/Raw switch (Adjusted here means flurry-discounted). A dark segment that ends past the dashed line means more time against top lines than the Sharks get as a team. xGF% is teal above 50% and red below; faded cells have fewer than 20 minutes behind them. Hover or tap a row for minutes, and for how much the opposing forwards play.</p>
+        <p>Every view follows the minimum minutes and the players picked.</p>
+      </details>
     </div>
     <div class="sj-controls">
-      <div class="sj-seg" role="group" aria-label="Sort lines by" data-group="unitsort">
-        <button type="button" data-value="toi" aria-pressed="true">Most used</button>
-        <button type="button" data-value="xgf" aria-pressed="false">Best xGF%</button>
+      <div class="sj-seg" role="group" aria-label="Show" data-group="compunit" data-lens>
+        <button type="button" data-value="line" aria-pressed="true">Forward lines</button>
+        <button type="button" data-value="pairing" aria-pressed="false">Defence pairings</button>
+      </div>
+      <div class="sj-seg" role="group" aria-label="View" data-group="llens" data-lens>
+        <button type="button" data-value="results" aria-pressed="true">Results</button>
+        <button type="button" data-value="chance" aria-pressed="false">Chance quality</button>
+        <button type="button" data-value="comp" aria-pressed="false">Competition</button>
       </div>
       <div class="sj-slider">
         <label for="unit-min">Minimum minutes together</label>
         <input type="range" id="unit-min" min="10" max="150" step="5" value="50" data-redraw="units">
         <span class="sj-slider-val" data-draw="sliderVal" data-for="unit-min">—</span>
+      </div>
+    </div>
+    <div class="sj-line-filter" id="line-filter">
+      <div class="sj-line-filter-head">
+        <p class="sj-note">Show only the combinations that include every player you pick.</p>
+        <button type="button" class="sj-btn" id="line-clear" hidden>Clear players</button>
+      </div>
+      <div class="sj-chips" data-draw="lineChips" data-source="linePlayers" role="group" aria-label="Players to filter lines by"></div>
+    </div>
+
+    <figure class="sj-figure sj-units" id="unit-results" data-llens-only="results">
+      <div class="sj-figure-head">
+        <h3><span data-compunit-only="line">Forward lines</span><span data-compunit-only="pairing" hidden>Defence pairings</span> <span class="sj-h-count" data-draw="unitCount"></span></h3>
+        <div class="sj-seg" role="group" aria-label="Sort by" data-group="unitsort">
+          <button type="button" data-value="toi" aria-pressed="true">Most used</button>
+          <button type="button" data-value="xgf" aria-pressed="false">Best xGF%</button>
+        </div>
       </div>
       <div class="sj-legend">
         <span><i class="sj-sw sj-sw-dot" data-swatch="shark"></i>xGF%</span>
@@ -963,53 +983,115 @@
         <span><i class="sj-sw sj-sw-bar"></i>Minutes together</span>
         <span><i class="sj-sw sj-sw-dash"></i>50%</span>
       </div>
-    </div>
-    <div class="sj-line-filter" id="line-filter">
-      <div class="sj-line-filter-head">
-        <p class="sj-note">Show only combinations that include every player you pick. Forwards filter the lines and defencemen filter the pairings.</p>
-        <button type="button" class="sj-btn" id="line-clear" hidden>Clear players</button>
+      <div>
+        <div class="sj-unit sj-unit-head" aria-hidden="true"><span class="sj-u-name" data-draw="compWord">—</span><span class="sj-u-toi">Minutes</span><span class="sj-u-track" data-draw="unitScale"></span><span class="sj-u-num">xGF%</span><span class="sj-u-num">CF%</span><span class="sj-u-gd">GF–GA</span></div>
+        <div class="sj-unit-list dash-skeleton" data-draw="unitViz" data-source="units unitDanger" role="group" aria-label="Lines or pairings by expected-goal share; select one to see it in detail"></div>
       </div>
-      <div class="sj-chips" data-draw="lineChips" data-source="linePlayers" role="group" aria-label="Players to filter lines by"></div>
-    </div>
-    <div class="sj-lines-grid">
-      <figure class="sj-figure sj-units" id="forward-lines">
-        <h3>Forward lines <span class="sj-h-count" data-draw="unitCount" data-unit="line"></span></h3>
-        <div>
-          <div class="sj-unit sj-unit-head" aria-hidden="true"><span class="sj-u-name">Line</span><span class="sj-u-toi">Minutes</span><span class="sj-u-track" data-draw="unitScale"></span><span class="sj-u-num">xGF%</span><span class="sj-u-num">CF%</span><span class="sj-u-gd">GF–GA</span></div>
-          <div class="sj-unit-list dash-skeleton" data-draw="unitViz" data-unit="line" data-source="units" role="list" aria-label="Forward lines"></div>
+    </figure>
+
+    <figure class="sj-figure sj-units" id="danger-list" data-llens-only="chance" hidden>
+      <div class="sj-figure-head">
+        <h3 data-draw="dangerListTitle">—</h3>
+        <div class="sj-seg" role="group" aria-label="Danger level" data-group="dangertier">
+          <button type="button" data-value="hi" aria-pressed="true">High</button>
+          <button type="button" data-value="md" aria-pressed="false">Medium</button>
+          <button type="button" data-value="lo" aria-pressed="false">Low</button>
         </div>
-      </figure>
-      <figure class="sj-figure sj-units" id="defense-pairs">
-        <h3>Defence pairings <span class="sj-h-count" data-draw="unitCount" data-unit="pairing"></span></h3>
-        <div>
-          <div class="sj-unit sj-unit-head" aria-hidden="true"><span class="sj-u-name">Pairing</span><span class="sj-u-toi">Minutes</span><span class="sj-u-track" data-draw="unitScale"></span><span class="sj-u-num">xGF%</span><span class="sj-u-num">CF%</span><span class="sj-u-gd">GF–GA</span></div>
-          <div class="sj-unit-list dash-skeleton" data-draw="unitViz" data-unit="pairing" data-source="units" role="list" aria-label="Defence pairings"></div>
+      </div>
+      <div class="sj-legend">
+        <span><i class="sj-sw sj-sw-dot" data-swatch="shark"></i>Share of the chances</span>
+        <span><i class="sj-sw sj-sw-range"></i>90% range</span>
+        <span><i class="sj-sw sj-sw-dash"></i>50%</span>
+      </div>
+      <div>
+        <div class="sj-dz-row sj-dz-row-head" aria-hidden="true"><span class="sj-u-name" data-draw="dangerListWord">—</span><span class="sj-u-num">Min</span><span class="sj-u-track" data-draw="dangerScale"></span><span class="sj-u-num">Share</span><span class="sj-u-num">F–A</span></div>
+        <div class="sj-dz-list dash-skeleton" data-draw="dangerList" data-source="unitDanger" role="group" aria-label="Lines by share of chances; select one to see it in detail"></div>
+      </div>
+      <details class="sj-tableview"><summary>Show as table</summary>
+      <div class="sj-tablewrap dash-skeleton">
+        <table class="sj-table sj-sortable" data-source="unitDanger" data-row-key="lineId">
+          <thead><tr>
+            <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Unit</span></button></th>
+            <th data-field="toi" aria-sort="descending"><button type="button"><span class="sj-th-name">Min</span></button></th>
+            <th data-field="hiFor" class="sj-sep"><button type="button"><span class="sj-th-name">High for</span></button></th>
+            <th data-field="hiAgainst"><button type="button"><span class="sj-th-name">High ag.</span></button></th>
+            <th data-field="hiShare"><button type="button"><span class="sj-th-name">High %</span></button></th>
+            <th data-field="mdFor" class="sj-sep"><button type="button"><span class="sj-th-name">Med. for</span></button></th>
+            <th data-field="mdAgainst"><button type="button"><span class="sj-th-name">Med. ag.</span></button></th>
+            <th data-field="mdShare"><button type="button"><span class="sj-th-name">Med. %</span></button></th>
+            <th data-field="loFor" class="sj-sep"><button type="button"><span class="sj-th-name">Low for</span></button></th>
+            <th data-field="loAgainst"><button type="button"><span class="sj-th-name">Low ag.</span></button></th>
+            <th data-field="loShare"><button type="button"><span class="sj-th-name">Low %</span></button></th>
+          </tr></thead>
+          <tbody data-draw="dangerListRows"></tbody>
+        </table>
+      </div>
+      </details>
+      <p class="sj-credit">Data: MoneyPuck.com</p>
+    </figure>
+
+    <figure class="sj-figure sj-units" id="line-comp" data-llens-only="comp" hidden>
+      <div class="sj-figure-head">
+        <h3>Time against each opposing line, and xGF% against each</h3>
+        <div class="sj-seg" role="group" aria-label="Sort by" data-group="compsort">
+          <button type="button" data-value="toi" aria-pressed="true">Most used</button>
+          <button type="button" data-value="top" aria-pressed="false">Most time vs top lines</button>
         </div>
-      </figure>
-    </div>
+      </div>
+      <div class="sj-legend">
+        <span><i class="sj-sw sj-qc-sw sj-qc-top"></i>vs top lines</span>
+        <span><i class="sj-sw sj-qc-sw sj-qc-mid"></i>vs middle lines</span>
+        <span><i class="sj-sw sj-qc-sw sj-qc-depth"></i>vs depth</span>
+        <span><i class="sj-sw sj-sw-dash"></i>Sharks overall vs top lines: <span data-draw="compTeam" data-source="unitComp">—</span></span>
+      </div>
+      <div>
+        <div class="sj-qc-row sj-qc-head" aria-hidden="true"><span class="sj-u-name" data-draw="compWord">—</span><span class="sj-u-num">Min</span><span>Share of 5-on-5 time</span><span class="sj-u-num">vs top</span><span class="sj-qc-xs"><span class="sj-qc-cap">On-ice xGF%</span><span class="sj-qc-x">All</span><span class="sj-qc-x">vs top</span><span class="sj-qc-x">vs mid</span><span class="sj-qc-x">vs depth</span></span></div>
+        <div class="sj-qc-list dash-skeleton" data-draw="compList" data-source="unitComp unitDanger" role="group" aria-label="Time against each kind of opposing line and xGF% against each; select one to see it in detail"></div>
+      </div>
+      <details class="sj-tableview"><summary>Show as table</summary>
+      <div class="sj-tablewrap dash-skeleton">
+        <table class="sj-table sj-sortable" data-source="unitComp" data-row-key="rowId">
+          <thead><tr>
+            <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Name</span></button></th>
+            <th data-field="qcMin"><button type="button"><span class="sj-th-name">Min</span></button></th>
+            <th data-field="qcTop" class="sj-sep"><button type="button"><span class="sj-th-name">% vs top</span></button></th>
+            <th data-field="qcMid"><button type="button"><span class="sj-th-name">% vs mid</span></button></th>
+            <th data-field="qcDepth"><button type="button"><span class="sj-th-name">% vs depth</span></button></th>
+            <th data-field="qcOppF"><button type="button"><span class="sj-th-name">Opp. F min/GP</span></button></th>
+            <th data-field="qcXgf" class="sj-sep"><button type="button"><span class="sj-th-name">xGF%</span></button></th>
+            <th data-field="qcXgfTop"><button type="button"><span class="sj-th-name">xGF% vs top</span></button></th>
+            <th data-field="qcXgfMid"><button type="button"><span class="sj-th-name">vs mid</span></button></th>
+            <th data-field="qcXgfDepth"><button type="button"><span class="sj-th-name">vs depth</span></button></th>
+            <th data-field="qcTopMin" class="sj-sep"><button type="button"><span class="sj-th-name">Min vs top</span></button></th>
+            <th data-field="qcMidMin"><button type="button"><span class="sj-th-name">Min vs mid</span></button></th>
+            <th data-field="qcDepthMin"><button type="button"><span class="sj-th-name">Min vs depth</span></button></th>
+          </tr></thead>
+          <tbody data-draw="compRows"></tbody>
+        </table>
+      </div>
+      </details>
+      <p class="sj-credit">Data: NHL shift charts and time-on-ice reports, MoneyPuck.com</p>
+    </figure>
   </section>
 
   <section class="sj-section" id="line-danger">
     <div class="sj-section-head">
-      <h2>Chance quality by line and pairing</h2>
-      <p class="sj-note">How dangerous the chances were, for and against, with each line or pairing on the ice at 5-on-5. MoneyPuck sorts every unblocked shot attempt by its chance of becoming a goal: high danger is 20% or better, medium 8 to 20%, low under 8%. Counts are as they happened, so the Adjusted/Raw switch doesn't change them. The lines and pairings here follow the minimum minutes and the players picked above. High-danger chances are rare, and most lines have only a handful, so read each share with its count and its 90% range.</p>
-    </div>
-    <div class="sj-controls">
-      <label class="sj-field" for="danger-pick">Line or pairing
-        <select id="danger-pick" class="dash-select" data-draw="dangerPick" data-source="unitDanger"></select>
-      </label>
+      <h2><span data-draw="dangerTitle">—</span> <span class="sj-h-count" data-draw="dangerMinutes"></span></h2>
+      <p class="sj-note">The line or pairing selected above, in detail. Select another row to change it.</p>
     </div>
     <div class="sj-lines-grid">
       <figure class="sj-figure" id="danger-detail">
         <div class="sj-figure-head">
-          <h3><span data-draw="dangerTitle">—</span> <span class="sj-h-count" data-draw="dangerMinutes"></span></h3>
+          <h3>Chances by danger, per 60 minutes</h3>
           <div class="sj-legend">
             <span><i class="sj-sw sj-sw-ok"></i>For</span>
             <span><i class="sj-sw sj-sw-bad"></i>Against</span>
             <span><i class="sj-sw sj-sw-dash"></i>NHL average</span>
           </div>
         </div>
-        <p class="sj-note">Chances per 60 minutes at each danger level. A For bar past the dashed line means more chances than an average NHL team gets; an Against bar past it, more than an average team allows.</p>
+        <details class="sj-how"><summary>How to read this</summary>
+          <p>Chances per 60 minutes at each danger level. A For bar past the dashed line means more chances than an average NHL team gets; an Against bar past it, more than an average team allows.</p>
+        </details>
         <div class="sj-dz-tiers dash-skeleton" data-draw="dangerDetail" data-source="unitDanger dangerNhl"></div>
         <details class="sj-tableview"><summary>Show as table</summary>
         <div class="sj-tablewrap dash-skeleton">
@@ -1030,58 +1112,41 @@
         </details>
         <p class="sj-credit">Data: MoneyPuck.com</p>
       </figure>
-      <figure class="sj-figure sj-units" id="danger-list">
-        <div class="sj-figure-head">
-          <h3 data-draw="dangerListTitle">—</h3>
-          <div class="sj-seg" role="group" aria-label="Danger level" data-group="dangertier">
-            <button type="button" data-value="hi" aria-pressed="true">High</button>
-            <button type="button" data-value="md" aria-pressed="false">Medium</button>
-            <button type="button" data-value="lo" aria-pressed="false">Low</button>
-          </div>
-        </div>
+      <figure class="sj-figure" id="unit-comp">
+        <h3>Who it played against</h3>
         <div class="sj-legend">
-          <span><i class="sj-sw sj-sw-dot" data-swatch="shark"></i>Share of the chances</span>
-          <span><i class="sj-sw sj-sw-range"></i>90% range</span>
-          <span><i class="sj-sw sj-sw-dash"></i>50%</span>
+          <span><i class="sj-sw sj-qc-sw sj-qc-top"></i>vs top lines</span>
+          <span><i class="sj-sw sj-qc-sw sj-qc-mid"></i>vs middle lines</span>
+          <span><i class="sj-sw sj-qc-sw sj-qc-depth"></i>vs depth</span>
         </div>
-        <div>
-          <div class="sj-dz-row sj-dz-row-head" aria-hidden="true"><span class="sj-u-name" data-draw="dangerListWord">—</span><span class="sj-u-num">Min</span><span class="sj-u-track" data-draw="dangerScale"></span><span class="sj-u-num">Share</span><span class="sj-u-num">F–A</span></div>
-          <div class="sj-dz-list dash-skeleton" data-draw="dangerList" data-source="unitDanger" role="group" aria-label="Lines by share of chances; pick one to see it in detail"></div>
-        </div>
-        <p class="sj-note">Select a row to see it on the left. Faded rows have fewer than 10 chances at this level, for and against together.</p>
-        <details class="sj-tableview"><summary>Show as table</summary>
-        <div class="sj-tablewrap dash-skeleton">
-          <table class="sj-table sj-sortable" data-source="unitDanger" data-row-key="lineId">
+        <div class="sj-pdzone-bars" data-draw="unitCompBars" data-source="unitComp unitDanger" role="img" aria-label="This unit's 5-on-5 time against top, middle and depth lines beside the Sharks as a team"></div>
+        <div class="sj-tablewrap dash-skeleton sj-qc-pdtable">
+          <table class="sj-table" data-source="unitComp unitDanger">
             <thead><tr>
-              <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Unit</span></button></th>
-              <th data-field="toi" aria-sort="descending"><button type="button"><span class="sj-th-name">Min</span></button></th>
-              <th data-field="hiFor" class="sj-sep"><button type="button"><span class="sj-th-name">High for</span></button></th>
-              <th data-field="hiAgainst"><button type="button"><span class="sj-th-name">High ag.</span></button></th>
-              <th data-field="hiShare"><button type="button"><span class="sj-th-name">High %</span></button></th>
-              <th data-field="mdFor" class="sj-sep"><button type="button"><span class="sj-th-name">Med. for</span></button></th>
-              <th data-field="mdAgainst"><button type="button"><span class="sj-th-name">Med. ag.</span></button></th>
-              <th data-field="mdShare"><button type="button"><span class="sj-th-name">Med. %</span></button></th>
-              <th data-field="loFor" class="sj-sep"><button type="button"><span class="sj-th-name">Low for</span></button></th>
-              <th data-field="loAgainst"><button type="button"><span class="sj-th-name">Low ag.</span></button></th>
-              <th data-field="loShare"><button type="button"><span class="sj-th-name">Low %</span></button></th>
+              <th data-field="name" class="sj-left">On-ice xGF%</th>
+              <th data-field="qcXgf">All</th>
+              <th data-field="qcXgfTop">vs top</th>
+              <th data-field="qcXgfMid">vs mid</th>
+              <th data-field="qcXgfDepth">vs depth</th>
             </tr></thead>
-            <tbody data-draw="dangerListRows"></tbody>
+            <tbody data-draw="unitCompXg"></tbody>
           </table>
         </div>
-        </details>
-        <p class="sj-credit">Data: MoneyPuck.com</p>
+        <p class="sj-credit">Data: NHL shift charts and time-on-ice reports, MoneyPuck.com</p>
       </figure>
     </div>
     <figure class="sj-figure" id="danger-games">
       <div class="sj-figure-head">
-        <h3><span data-draw="lgTitle" data-source="unitDanger">—</span> <span class="sj-h-count" data-draw="lgCount" data-source="unitGames unitDanger"></span></h3>
+        <h3>Game by game <span class="sj-h-count" data-draw="lgCount" data-source="unitGames unitDanger"></span></h3>
         <div class="sj-legend">
           <span><i class="sj-sw sj-sw-dot"></i>One game's xGF% (bigger dot, more minutes together)</span>
           <span><i class="sj-sw" data-swatch="shark"></i>xGF%, 5-game rolling</span>
           <span><i class="sj-sw sj-sw-dash"></i>50%</span>
         </div>
       </div>
-      <p class="sj-note">Each dot is one game the line or pairing picked above played 3 or more minutes together at 5-on-5: its share of the expected goals with all its players on the ice. One game is only a handful of chances, so dots swing from 0% to 100%; the rolling line pools its last 5 games together to show the trend, dashed where 10 or more games separate two of them. Minutes come from the NHL's shift charts, so they can differ a little from MoneyPuck's minutes above. Expected goals follow the Adjusted/Raw switch.</p>
+      <details class="sj-how"><summary>How to read this</summary>
+        <p>Each dot is one game the line or pairing played 3 or more minutes together at 5-on-5: its share of the expected goals with all its players on the ice. One game is only a handful of chances, so dots swing from 0% to 100%; the rolling line pools its last 5 games together to show the trend, dashed where 10 or more games separate two of them. Minutes come from the NHL's shift charts, so they can differ a little from MoneyPuck's minutes above. Expected goals follow the Adjusted/Raw switch.</p>
+      </details>
       <p class="sj-note sj-lg-sum" data-draw="lgSummary" data-source="unitGames unitDanger"></p>
       <div class="sj-chart dash-skeleton" data-draw="lgChart" data-source="unitGames unitDanger" style="min-height: 260px"></div>
       <div class="sj-axis-caps"><span></span><span>Sharks game number →</span></div>
@@ -1110,65 +1175,13 @@
     </figure>
   </section>
 
-  <section class="sj-section" id="line-comp">
-    <div class="sj-section-head">
-      <h2>Quality of competition</h2>
-      <p class="sj-note">Who each line, pairing and skater played against at 5-on-5, and how they did against each. Every opponent's forwards are ranked by their 5-on-5 minutes a game: the three most-used make its top line, the next three its middle line, the rest its depth. Play counts as against a top line when at least two of the opposing forwards on the ice are top-line forwards (depth likewise; middle otherwise). It comes from both teams' NHL shift charts. It describes who they faced; it doesn't adjust anyone's numbers for it. Lines and pairings follow the minimum minutes and the players picked above; skaters need 100+ minutes. Expected goals follow the Adjusted/Raw switch (Adjusted here means flurry-discounted).</p>
-    </div>
-    <div class="sj-controls">
-      <div class="sj-seg" role="group" aria-label="Show" data-group="compunit">
-        <button type="button" data-value="line" aria-pressed="true">Forward lines</button>
-        <button type="button" data-value="pairing" aria-pressed="false">Defence pairings</button>
-        <button type="button" data-value="skater" aria-pressed="false">Skaters</button>
-      </div>
-      <div class="sj-seg" role="group" aria-label="Sort by" data-group="compsort">
-        <button type="button" data-value="toi" aria-pressed="true">Most used</button>
-        <button type="button" data-value="top" aria-pressed="false">Most time vs top lines</button>
-      </div>
-    </div>
-    <figure class="sj-figure sj-units" id="comp-list">
-      <h3>Time against each opposing line, and xGF% against each</h3>
-      <div class="sj-legend">
-        <span><i class="sj-sw sj-qc-sw sj-qc-top"></i>vs top lines</span>
-        <span><i class="sj-sw sj-qc-sw sj-qc-mid"></i>vs middle lines</span>
-        <span><i class="sj-sw sj-qc-sw sj-qc-depth"></i>vs depth</span>
-        <span><i class="sj-sw sj-sw-dash"></i>Sharks overall vs top lines: <span data-draw="compTeam" data-source="unitComp">—</span></span>
-      </div>
-      <div>
-        <div class="sj-qc-row sj-qc-head" aria-hidden="true"><span class="sj-u-name" data-draw="compWord">—</span><span class="sj-u-num">Min</span><span>Share of 5-on-5 time</span><span class="sj-u-num">vs top</span><span class="sj-qc-xs"><span class="sj-qc-cap">On-ice xGF%</span><span class="sj-qc-x">All</span><span class="sj-qc-x">vs top</span><span class="sj-qc-x">vs mid</span><span class="sj-qc-x">vs depth</span></span></div>
-        <div class="sj-qc-list dash-skeleton" data-draw="compList" data-source="unitComp" role="list" aria-label="Time against each kind of opposing line and xGF% against each"></div>
-      </div>
-      <p class="sj-note">A dark segment that ends past the dashed line means more time against top lines than the Sharks get as a team. xGF% is teal above 50% and red below; faded cells have fewer than 20 minutes behind them. Hover or tap a row for minutes, and for how much the opposing forwards play.</p>
-      <details class="sj-tableview"><summary>Show as table</summary>
-      <div class="sj-tablewrap dash-skeleton">
-        <table class="sj-table sj-sortable" data-source="unitComp" data-row-key="rowId">
-          <thead><tr>
-            <th data-field="name" data-sort="text" class="sj-left"><button type="button"><span class="sj-th-name">Name</span></button></th>
-            <th data-field="qcMin"><button type="button"><span class="sj-th-name">Min</span></button></th>
-            <th data-field="qcTop" class="sj-sep"><button type="button"><span class="sj-th-name">% vs top</span></button></th>
-            <th data-field="qcMid"><button type="button"><span class="sj-th-name">% vs mid</span></button></th>
-            <th data-field="qcDepth"><button type="button"><span class="sj-th-name">% vs depth</span></button></th>
-            <th data-field="qcOppF"><button type="button"><span class="sj-th-name">Opp. F min/GP</span></button></th>
-            <th data-field="qcXgf" class="sj-sep"><button type="button"><span class="sj-th-name">xGF%</span></button></th>
-            <th data-field="qcXgfTop"><button type="button"><span class="sj-th-name">xGF% vs top</span></button></th>
-            <th data-field="qcXgfMid"><button type="button"><span class="sj-th-name">vs mid</span></button></th>
-            <th data-field="qcXgfDepth"><button type="button"><span class="sj-th-name">vs depth</span></button></th>
-            <th data-field="qcTopMin" class="sj-sep"><button type="button"><span class="sj-th-name">Min vs top</span></button></th>
-            <th data-field="qcMidMin"><button type="button"><span class="sj-th-name">Min vs mid</span></button></th>
-            <th data-field="qcDepthMin"><button type="button"><span class="sj-th-name">Min vs depth</span></button></th>
-          </tr></thead>
-          <tbody data-draw="compRows"></tbody>
-        </table>
-      </div>
-      </details>
-      <p class="sj-credit">Data: NHL shift charts and time-on-ice reports, MoneyPuck.com</p>
-    </figure>
-  </section>
-
   <section class="sj-section" id="special-teams">
     <div class="sj-section-head">
       <h2>Special teams</h2>
-      <p class="sj-note">Power play is 5-on-4 and penalty kill is 4-on-5. Expected goals per 60 minutes is the steadiest read on both. Each bar starts at the NHL average for that unit and points right when the skater's units do better than average.</p>
+      <p class="sj-note">Power play is 5-on-4 and penalty kill is 4-on-5.</p>
+      <details class="sj-how"><summary>How to read this</summary>
+        <p>Expected goals per 60 minutes is the steadiest read on both. Each bar starts at the NHL average for that unit and points right when the skater's units do better than average.</p>
+      </details>
     </div>
     <div class="sj-controls">
       <div class="sj-slider">
@@ -1423,6 +1436,7 @@
         if (th.classList.contains('sj-sep')) td.classList.add('sj-sep');
         if (th.classList.contains('sj-left')) td.classList.add('sj-left');
         if (th.classList.contains('sj-shr')) td.classList.add('sj-shr');
+        if (th.dataset.cols) td.dataset.cols = th.dataset.cols;
         if (th.hidden) td.hidden = true;
         heat(td, f, r[f]);
         if (decorate) decorate(td, f, r);
@@ -1597,7 +1611,16 @@
   }
 
   const PLAYER_DRAWS = ['scatter', 'relbars', 'pdoWatch', 'zoneBars', 'scoring', 'ptable', 'shownCount', 'totalCount'];
-  const SEG_DRAWS = { unitsort: ['unitViz'], zoneview: ['zoneBars'], ratesview: ['teamScatter'], xg: [], shr: ['ptable'] };
+  // A list, or a function giving one when the drawings are only known once every script has loaded.
+  const SEG_DRAWS = { unitsort: ['unitViz'], zoneview: ['zoneBars'], ratesview: ['teamScatter'], xg: [], shr: ['ptable'], llens: [], skset: [], ptcols: [], ovtrend: [], compunit: () => lineDraws() };
+  // The skater table's column sets: a class on the table, which CSS reads against each column's data-cols.
+  document.querySelector('.sj-seg[data-group="ptcols"]')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-value]');
+    const table = document.getElementById('player-table');
+    if (!btn || !table) return;
+    table.classList.remove('sj-cols-scoring', 'sj-cols-5v5');
+    if (btn.dataset.value !== 'all') table.classList.add(`sj-cols-${btn.dataset.value}`);
+  });
   const xgRaw = () => { try { return dash.params().xg !== 'adj'; } catch (err) { return true; } };
   const otherXg = () => (xgRaw() ? 'Adjusted' : 'Raw');
   const syncXgSeg = () => {
@@ -1625,7 +1648,8 @@
       seg.querySelectorAll('button[data-value]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
       const only = `data-${seg.dataset.group}-only`;
       document.querySelectorAll(`[${only}]`).forEach((n) => { n.hidden = n.getAttribute(only) !== btn.dataset.value; });
-      (SEG_DRAWS[seg.dataset.group] ?? window.sjSegDraws?.[seg.dataset.group] ?? PLAYER_DRAWS).forEach((n) => sjSeason.draw(n));
+      const list = SEG_DRAWS[seg.dataset.group] ?? window.sjSegDraws?.[seg.dataset.group] ?? PLAYER_DRAWS;
+      (typeof list === 'function' ? list() : list).forEach((n) => sjSeason.draw(n));
     });
   });
   const SLIDER_DRAWS = {
@@ -1796,8 +1820,11 @@
   };
   const day = (v) => fmtBy.day(v);
 
+  // The Overview's copy (data-source="ovTrend") follows the Overview's own Adjusted/Raw switch.
   sjSeason.draw('trend', (el) => {
-    const d = loaded(el, 'trend');
+    const src = (el.dataset.source || 'trend').replace(/Past$/, '');
+    const other = src === 'ovTrend' ? (dash.params().ovxg === 'raw' ? 'Adjusted' : 'Raw') : otherXg();
+    const d = loaded(el, src);
     if (!d) return;
     if (d.status !== 'ok' || !Array.isArray(d.data)) return message(el, "Game data didn't load.");
     if (!d.data.length) return message(el, 'No games played yet this season.');
@@ -1807,7 +1834,7 @@
       `This game: xGF% ${fmt('xgf', r.xgf)} · CF% ${fmt('cf', r.cf)}`,
       `10-game: xGF% ${fmt('xgf', r.xgfRoll)} · CF% ${fmt('cf', r.cfRoll)}`,
       r.xgfRollLo == null ? '' : `10-game xGF% 90% range: ${fmt('xgf', r.xgfRollLo)}–${fmt('xgf', r.xgfRollHi)}`,
-      r.xgfOther == null ? '' : `${otherXg()} xGF%: this game ${fmt('xgf', r.xgfOther)} · 10-game ${fmt('xgf', r.xgfRollOther)}`,
+      r.xgfOther == null ? '' : `${other} xGF%: this game ${fmt('xgf', r.xgfOther)} · 10-game ${fmt('xgf', r.xgfRollOther)}`,
     ], { key: 'gd', diverging: true, color: (r) => (r.gd > 0 ? 'var(--sj-good)' : r.gd < 0 ? 'var(--sj-bad)' : 'var(--sj-mid)') });
   });
 
@@ -1867,14 +1894,35 @@
       document.getElementById('tab-player')?.scrollIntoView({ block: 'start' });
     });
   }
+  // Scroll a figure to the top and keep it there while the tab it just opened draws (drawings above it change height
+  // as they fill in), until the reader scrolls or presses anything, or a second and a half has passed.
+  const keepInView = (target) => {
+    target.scrollIntoView({ block: 'start' });
+    const panel = target.closest('.sj-tabpanel');
+    if (!panel || typeof ResizeObserver !== 'function') return;
+    const EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    const ro = new ResizeObserver(() => target.scrollIntoView({ block: 'start' }));
+    const quit = () => {
+      ro.disconnect();
+      EVENTS.forEach((e) => window.removeEventListener(e, quit, true));
+    };
+    ro.observe(panel);
+    EVENTS.forEach((e) => window.addEventListener(e, quit, { capture: true, passive: true }));
+    setTimeout(quit, 1500);
+  };
   // Buttons that jump to a figure in another tab.
   document.querySelectorAll('[data-goto]').forEach((b) => {
     b.addEventListener('click', () => {
       const target = document.getElementById(b.dataset.goto);
       const tab = target ? tabFor(target) : null;
       if (!tab) return;
+      // A figure behind a view switch: press the switch's button first (data-goto-lens="group=value,...").
+      (b.dataset.gotoLens || '').split(',').filter(Boolean).forEach((pair) => {
+        const [g, v] = pair.split('=');
+        document.querySelector(`.sj-seg[data-group="${g}"] button[data-value="${v}"]`)?.click();
+      });
       openTab(tab, { scroll: false });
-      target.scrollIntoView({ block: 'start' });
+      keepInView(target);
     });
   });
 
@@ -2474,9 +2522,11 @@
   const unitDomain = () => UNIT_SCALE;
   const unitName = (u) => u.name.split('-').join(' – ');
 
+  // Lines or pairings: the Lines tab's switch, unless the element names one.
+  const unitOf = (el) => el.dataset.unit || pressed('compunit', 'line');
   sjSeason.draw('unitCount', (el) => {
-    const rows = shownUnits(el.dataset.unit);
-    const picked = pickedFor(el.dataset.unit === 'pairing' ? 'D' : 'F');
+    const rows = shownUnits(unitOf(el));
+    const picked = pickedFor(unitOf(el) === 'pairing' ? 'D' : 'F');
     el.textContent = rows ? `· ${rows.length} shown${picked.length ? ` with ${pickedNames(picked)}` : ''}` : '';
   });
 
@@ -2489,7 +2539,8 @@
     for (const id of [...linePick]) if (!present.has(id)) linePick.delete(id);
     syncLineClear();
     if (!rows.length) { message(el, d.status === 'ok' ? 'No lines or pairings yet this season.' : "The players didn't load."); return; }
-    const groups = [['F', 'Forwards'], ['D', 'Defence']].map(([g, label]) => {
+    // Forwards make the lines and defencemen the pairings: only the kind shown has chips.
+    const groups = [['F', 'Forwards'], ['D', 'Defence']].filter(([g]) => g === (unitOf(el) === 'pairing' ? 'D' : 'F')).map(([g, label]) => {
       const list = rows.filter((p) => p.group === g);
       if (!list.length) return null;
       const lastCounts = d3.rollup(list, (v) => v.length, (p) => p.last);
@@ -2527,7 +2578,7 @@
   sjSeason.draw('unitViz', (el) => {
     const d = loaded(el, 'units');
     if (!d) return;
-    const unit = el.dataset.unit;
+    const unit = unitOf(el);
     const word = unit === 'pairing' ? 'pairings' : 'lines';
     if (d.status !== 'ok' || !Array.isArray(d.data)) return message(el, `The ${word} didn't load.`);
     const rows = shownUnits(unit);
@@ -2547,10 +2598,15 @@
       if (text != null) n.textContent = text;
       return n;
     };
+    // Each row picks its unit for the detail below (danger.js); the picked one is pressed.
+    const cur = window.sjDangerUnit?.()?.lineId;
     const items = rows.map((u) => {
-      const row = node('div', u.reliability != null && u.reliability < 0.5 ? 'sj-unit sj-thin' : 'sj-unit');
-      row.setAttribute('role', 'listitem');
+      const row = node('button', u.reliability != null && u.reliability < 0.5 ? 'sj-unit sj-pickrow sj-thin' : 'sj-unit sj-pickrow');
+      row.type = 'button';
+      row.dataset.pick = u.lineId;
+      row.setAttribute('aria-pressed', String(u.lineId === cur));
       const xs = u.xgfShr ?? u.xgf;
+      row.setAttribute('aria-label', `${unitName(u)}: xGF% ${fmt('xgf', xs)}, Corsi % ${fmt('cf', u.cf)}, goals ${u.goalsFor} for and ${u.goalsAgainst} against, ${u.toi} minutes together`);
       const toi = node('span', 'sj-u-toi');
       const wrap = node('span', 'sj-u-toiwrap');
       const bar = node('span', 'sj-u-toibar');
@@ -2598,6 +2654,7 @@
       const gd = node('span', `sj-u-gd${u.goalsFor > u.goalsAgainst ? ' sj-gd-up' : u.goalsFor < u.goalsAgainst ? ' sj-gd-down' : ''}`);
       gd.append(markSpan('units', 'goalsFor', where(u), String(u.goalsFor)), '–', markSpan('units', 'goalsAgainst', where(u), String(u.goalsAgainst)));
       row.append(node('span', 'sj-u-name', unitName(u)), toi, track, xg, cf, gd);
+      row.addEventListener('click', () => window.sjPickUnit?.(u.lineId));
       return row;
     });
     el.replaceChildren(...items);
@@ -2615,6 +2672,7 @@
           `Scoring chances % ${fmt('scf', u.scf)}`,
           `Goals: ${u.goalsFor} for, ${u.goalsAgainst} against`,
           u.reliability == null ? '' : u.xgfShr == null ? (u.reliability < 0.5 ? 'Small sample' : '') : `Weight on own results: ${Math.round(u.reliability * 100)}%`,
+          u.lineId === window.sjDangerUnit?.()?.lineId ? 'Shown in detail below' : 'Select to see it in detail below',
         ].filter(Boolean), px, py);
       };
       row.addEventListener('pointermove', show);
@@ -2849,238 +2907,13 @@
     el.replaceChildren(b, rk);
   });
 
-  // ===== 5v5 offensive-zone time =====
-  // The Sharks' even-strength split across the three zones, with the league median OZ share as a tick.
-  sjSeason.draw('zoneSplit', (el) => {
-    const d = sjSeason.data('standing');
-    if (d.status === 'loading') return;
-    const r = d.status === 'ok' && Array.isArray(d.data) ? d.data[0] : null;
-    if (!r || r.oz == null) return message(el, 'No zone-time data for this season.');
-    const one = (field, text) => {
-      const s = node('span', null, text);
-      s.dataset.source = sjSeason.pick('standing');
-      s.dataset.field = field;
-      s.dataset.row = '0';
-      return s;
-    };
-    const bar = node('div', 'sj-zs-bar');
-    for (const [k, cls] of [['oz', 'sj-zone-oz'], ['nz', 'sj-zone-nz'], ['dz', 'sj-zone-dz']]) {
-      const seg = node('span', `sj-zs-seg ${cls}`);
-      seg.style.width = `${r[k]}%`;
-      bar.append(seg);
-    }
-    const parts = [bar];
-    if (r.ozMedian != null) {
-      const tick = node('span', 'sj-zs-tick');
-      tick.style.left = `${r.ozMedian}%`;
-      const label = node('span', 'sj-zs-tick-label', 'League median');
-      label.style.left = `${Math.min(85, Math.max(15, r.ozMedian))}%`;
-      parts.push(tick, label);
-    }
-    const legend = node('div', 'sj-zs-legend');
-    for (const [k, cls, name] of [['oz', 'sj-zone-oz', 'Offensive zone'], ['nz', 'sj-zone-nz', 'Neutral zone'], ['dz', 'sj-zone-dz', 'Defensive zone']]) {
-      const item = node('span');
-      const sw = node('i', `sj-sw ${cls}`);
-      sw.style.width = '12px';
-      sw.style.height = '10px';
-      const b = node('b');
-      b.append(one(k, fmt(k, r[k])), '%');
-      item.append(sw, `${name} `, b);
-      legend.append(item);
-    }
-    parts.push(legend);
-    el.replaceChildren(...parts);
-  });
-  sjSeason.draw('ozAvg', (el) => {
-    const d = sjSeason.data('tracking');
-    const rows = d.status === 'ok' && Array.isArray(d.data) ? d.data : [];
-    const g = el.dataset.group;
-    const r = rows.find((t) => t.ozLeague != null && (t.pos === 'D' ? 'D' : 'F') === g);
-    el.replaceChildren(r ? markSpan('tracking', 'ozLeague', byPlayer(r.playerId), fmt('ozLeague', r.ozLeague)) : DASH);
-  });
-  const zoneTip = (t, toi5) => {
-    const grp = t.pos === 'D' ? 'defencemen' : 'forwards';
-    return [
-      t.name,
-      `Offensive zone ${fmt('ozTime', t.ozTime)}%${t.ozTimePct != null ? ` · ${ordinal(t.ozTimePct)} percentile` : ''}`,
-      `Neutral ${fmt('nzTime', t.nzTime)}% · Defensive ${fmt('dzTime', t.dzTime)}%`,
-      `NHL average for ${grp}: ${fmt('ozLeague', t.ozLeague)}% (${fmt('ozVsLeague', t.ozVsLeague)} pts)`,
-      t.ozStarts != null ? `${fmt('ozStarts', t.ozStarts)}% of their faceoff starts in the offensive zone` : '',
-      `${toi5} min at 5v5`,
-    ].filter(Boolean);
-  };
-  // Least-squares line of OZ time on OZ start share, weighted by 5v5 minutes so short samples pull less.
-  const zoneTrend = (pts) => {
-    const use = pts.filter((p) => Number.isFinite(p.ozStarts) && Number.isFinite(p.ozTime) && p.toi5 > 0);
-    if (use.length < 3) return null;
-    const sw = d3.sum(use, (p) => p.toi5);
-    const xm = d3.sum(use, (p) => p.toi5 * p.ozStarts) / sw;
-    const ym = d3.sum(use, (p) => p.toi5 * p.ozTime) / sw;
-    const sxx = d3.sum(use, (p) => p.toi5 * (p.ozStarts - xm) ** 2);
-    if (!(sxx > 0)) return null;
-    const slope = d3.sum(use, (p) => p.toi5 * (p.ozStarts - xm) * (p.ozTime - ym)) / sxx;
-    const intercept = ym - slope * xm;
-    return { slope, intercept, at: (v) => intercept + slope * v };
-  };
-  // OZ time against OZ start share, one dot per skater; dashed lines at the medians of those shown.
-  const zoneStarts = (el, shown, keep) => {
-    const pts = shown.filter((t) => t.ozStarts != null)
-      .map((t) => ({ ...t, toi5: keep.get(t.playerId).toi5, group: keep.get(t.playerId).group }));
-    if (!pts.length) return message(el, shown.length ? 'No zone-start data for these skaters.' : 'No skaters match these filters.');
-    const W = el.clientWidth || 600;
-    const H = Math.round(Math.max(300, Math.min(440, W * 0.7)));
-    const m = { top: 14, right: 16, bottom: 30, left: 44 };
-    const pad = ([a, b], p) => [a - p, b + p];
-    const x = d3.scaleLinear().domain(pad(d3.extent(pts, (p) => p.ozStarts), 2)).nice().range([m.left, W - m.right]);
-    const y = d3.scaleLinear().domain(pad(d3.extent(pts, (p) => p.ozTime), 0.5)).nice().range([H - m.bottom, m.top]);
-    const r = d3.scaleSqrt().domain([0, d3.max(pts, (p) => p.toi5) || 1]).range([3, 10]);
-    const tick = (v) => `${v}%`;
-    const mx = d3.median(pts, (p) => p.ozStarts);
-    const my = d3.median(pts, (p) => p.ozTime);
-    const trend = zoneTrend(pts);
-    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H).attr('role', 'img')
-      .attr('aria-label', `Sharks skaters by share of faceoff starts in the offensive zone and 5v5 offensive-zone time${trend ? ', with a trend line' : ''}`);
-    svg.append('g').attr('class', 'sj-grid').selectAll('line').data(x.ticks(5)).join('line')
-      .attr('x1', (v) => x(v)).attr('x2', (v) => x(v)).attr('y1', m.top).attr('y2', H - m.bottom);
-    svg.append('g').attr('class', 'sj-grid').selectAll('line').data(y.ticks(5)).join('line')
-      .attr('x1', m.left).attr('x2', W - m.right).attr('y1', (v) => y(v)).attr('y2', (v) => y(v));
-    svg.append('line').attr('class', 'sj-ref').attr('x1', x(mx)).attr('x2', x(mx)).attr('y1', m.top).attr('y2', H - m.bottom);
-    svg.append('line').attr('class', 'sj-ref').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y(my)).attr('y2', y(my));
-    svg.append('g').attr('class', 'sj-axis').attr('transform', `translate(0,${H - m.bottom})`)
-      .call(d3.axisBottom(x).ticks(W < 480 ? 4 : 6).tickFormat(tick).tickSizeOuter(0));
-    svg.append('g').attr('class', 'sj-axis').attr('transform', `translate(${m.left},0)`)
-      .call(d3.axisLeft(y).ticks(5).tickFormat(tick).tickSize(0).tickPadding(8))
-      .call((g) => g.select('.domain').remove());
-    if (trend) {
-      // Draw the fit only across the skaters shown (no extrapolation), and keep the fitted y inside the plot.
-      const [xa, xb] = x.domain();
-      const [ya, yb] = y.domain();
-      const [pa, pb] = d3.extent(pts, (p) => p.ozStarts);
-      let lo = Math.max(xa, pa), hi = Math.min(xb, pb);
-      if (trend.slope !== 0) {
-        const [u, v] = [(ya - trend.intercept) / trend.slope, (yb - trend.intercept) / trend.slope].sort((a, b) => a - b);
-        lo = Math.max(lo, u);
-        hi = Math.min(hi, v);
-      }
-      if (hi > lo) {
-        svg.append('line').attr('class', 'sj-trend')
-          .attr('x1', x(lo)).attr('y1', y(trend.at(lo))).attr('x2', x(hi)).attr('y2', y(trend.at(hi)));
-      }
-    }
-    const order = [...pts].sort((a, b) => b.toi5 - a.toi5);
-    const color = (p) => (p.group === 'D' ? 'var(--sj-orange)' : 'var(--sj-ink)');
-    svg.append('g').selectAll('circle').data(order).join('circle')
-      .attr('cx', (p) => x(p.ozStarts)).attr('cy', (p) => y(p.ozTime)).attr('r', (p) => r(p.toi5))
-      .style('fill', color).style('fill-opacity', 0.85).style('stroke', 'var(--color-bg)').style('stroke-width', 1);
-    el.replaceChildren(svg.node());
-
-    placeLabels(el, svg, order, (p) => x(p.ozStarts), (p) => y(p.ozTime), (p) => r(p.toi5), { x0: m.left, x1: W - m.right, y0: m.top, y1: H - m.bottom });
-
-    const ring = svg.append('circle').style('fill', 'none').style('stroke', 'var(--color-fg)').style('stroke-width', 1.5).attr('visibility', 'hidden');
-    const tip = makeTip(el);
-    const delaunay = d3.Delaunay.from(order, (p) => x(p.ozStarts), (p) => y(p.ozTime));
-    svg.append('rect').attr('x', m.left).attr('y', m.top).attr('width', Math.max(0, W - m.left - m.right)).attr('height', H - m.top - m.bottom)
-      .style('fill', 'transparent')
-      .on('pointermove pointerdown', (ev) => {
-        const [px, py] = d3.pointer(ev);
-        const p = order[delaunay.find(px, py)];
-        const cx = x(p.ozStarts);
-        const cy = y(p.ozTime);
-        if (Math.hypot(px - cx, py - cy) > 40) { ring.attr('visibility', 'hidden'); tip.hide(); return; }
-        ring.attr('cx', cx).attr('cy', cy).attr('r', r(p.toi5) + 3).attr('visibility', 'visible');
-        const lines = zoneTip(p, p.toi5);
-        if (trend) {
-          const off = p.ozTime - trend.at(p.ozStarts);
-          lines.push(Math.abs(off) < 0.05 ? 'Right on the trend for their starts' : `${Math.abs(off).toFixed(1)} pts ${off > 0 ? 'above' : 'below'} the trend for their starts`);
-        }
-        tip.show(lines, cx, cy);
-      })
-      .on('pointerleave', () => { ring.attr('visibility', 'hidden'); tip.hide(); });
-  };
-  // Every skater's OZ share, ranked: a dot for the skater and a line back to the NHL average at the skater's position.
-  sjSeason.draw('zoneBars', (el) => {
-    const d = loaded(el, 'tracking');
-    if (!d) return;
-    if (d.status !== 'ok' || !Array.isArray(d.data)) return message(el, "Tracking data didn't load.");
-    const season = seasonRows();
-    if (!season) return message(el, "Skater data didn't load.");
-    if (!d.data.some((t) => t.ozTime != null)) return message(el, 'No zone-time data for this season.');
-    const pos = pressed('pos', 'all');
-    const min = minToi();
-    const keep = new Map(season.filter((p) => (pos === 'all' || p.group === pos) && p.toi5 >= min).map((p) => [p.playerId, p]));
-    const shown = d.data.filter((t) => keep.has(t.playerId) && t.ozTime != null);
-    if (pressed('zoneview', 'rank') === 'starts') return zoneStarts(el, shown, keep);
-    if (!shown.length) return message(el, 'No skaters match these filters.');
-    const list = [...shown].sort((a, b) => b.ozTime - a.ozTime || a.last.localeCompare(b.last));
-    const vals = list.flatMap((t) => [t.ozTime, t.ozLeague]).filter((v) => v != null);
-    const lo = Math.floor(d3.min(vals)) - 0.5;
-    const hi = Math.ceil(d3.max(vals)) + 0.5;
-    const at = (v) => `${((v - lo) / (hi - lo)) * 100}%`;
-    const ticks = d3.ticks(lo, hi, (el.clientWidth || 600) < 520 ? 3 : 5);
-    const axis = node('div', 'sj-bar-row sj-oz-axisrow');
-    axis.setAttribute('aria-hidden', 'true');
-    const scale = node('span', 'sj-oz-track');
-    scale.append(...ticks.map((v) => {
-      const s = node('span', 'sj-oz-tick', `${v}%`);
-      s.style.left = at(v);
-      return s;
-    }));
-    axis.append(node('span'), scale, node('span', 'sj-zone-val', 'OZ% · pctl'));
-    const items = list.map((t, i) => {
-      const row = node('div', 'sj-bar-row');
-      row.setAttribute('role', 'listitem');
-      const name = node('span', 'sj-bar-name');
-      const btn = node('button', 'sj-linkbtn', t.last);
-      btn.type = 'button';
-      btn.dataset.player = t.playerId;
-      name.append(node('span', 'sj-oz-rank', String(i + 1)), btn, node('span', 'sj-bar-pos', t.pos));
-      const track = node('span', 'sj-oz-track');
-      track.append(...ticks.map((v) => {
-        const g = node('span', 'sj-oz-grid');
-        g.style.left = at(v);
-        return g;
-      }));
-      const diff = t.ozVsLeague;
-      const color = diff == null || Math.abs(diff) < 0.05 ? 'var(--sj-mid)' : diff > 0 ? 'var(--sj-good)' : 'var(--sj-bad)';
-      if (t.ozLeague != null) {
-        const stem = node('span', 'sj-oz-stem');
-        stem.style.left = at(Math.min(t.ozLeague, t.ozTime));
-        stem.style.width = `${(Math.abs(t.ozTime - t.ozLeague) / (hi - lo)) * 100}%`;
-        stem.style.background = color;
-        const avg = node('span', 'sj-oz-avg');
-        avg.style.left = at(t.ozLeague);
-        track.append(stem, avg);
-      }
-      const dot = node('span', 'sj-oz-dot');
-      dot.style.left = at(t.ozTime);
-      dot.style.background = color;
-      track.append(dot);
-      const val = node('span', 'sj-zone-val');
-      const b = node('b');
-      b.append(markSpan('tracking', 'ozTime', byPlayer(t.playerId), fmt('ozTime', t.ozTime)), '%');
-      val.append(b);
-      if (t.ozTimePct != null) val.append(markSpan('tracking', 'ozTimePct', byPlayer(t.playerId), ordinal(t.ozTimePct)));
-      row.append(name, track, val);
-      return row;
-    });
-    const listEl = node('div', 'sj-bars sj-zonebars');
-    listEl.setAttribute('role', 'list');
-    listEl.setAttribute('aria-label', 'Sharks skaters ranked by 5v5 offensive-zone time');
-    listEl.append(...items);
-    el.replaceChildren(axis, listEl);
-    rowTips(el, items, (i) => zoneTip(list[i], keep.get(list[i].playerId).toi5));
-  });
-
-  // ===== Every team's 5v5 chances for and against =====
-  // The Team tab's copy reads teamRates and follows the Adjusted/Raw switch and its xG/goals buttons; the Overview's
-  // (data-source="ovTeamRates" data-mode="ov") is always expected goals, Adjusted or Raw by the Overview's own switch (ovxg).
+  // ===== Every team's 5v5 chances for and against (Team tab): follows the Adjusted/Raw switch and its xG/goals buttons =====
   sjSeason.draw('teamScatter', (el) => {
-    const fixed = el.dataset.mode === 'ov';
-    const otherLabel = () => (fixed ? (dash.params().ovxg === 'raw' ? 'Adjusted' : 'Raw') : otherXg());
-    const d = loaded(el, (el.dataset.source || 'teamRates').replace(/Past$/, ''));
+    const otherLabel = otherXg;
+    const d = loaded(el, 'teamRates');
     if (!d) return;
     if (d.status !== 'ok' || !Array.isArray(d.data) || !d.data.length) return message(el, "Team data didn't load.");
-    const goals = !fixed && pressed('ratesview', 'xg') === 'goals';
+    const goals = pressed('ratesview', 'xg') === 'goals';
     const fk = goals ? 'gf60' : 'xgf60';
     const ak = goals ? 'ga60' : 'xga60';
     const rows = d.data.filter((r) => Number.isFinite(r[fk]) && Number.isFinite(r[ak])).map((r) => ({ team: r.team, sharks: r.sharks, f: r[fk], a: r[ak], fo: goals ? null : r.xgf60Other, ao: goals ? null : r.xga60Other }));
@@ -3335,115 +3168,9 @@
     });
   });
 
-  // ===== Goalies: running goals saved above expected =====
-  // Goalies are told apart, not judged, so no teal or red: most games first.
-  const GOALIE_COLORS = ['var(--sj-ink)', 'var(--sj-orange)', 'var(--sj-slate)', 'var(--sj-sand)', 'var(--sj-mid)'];
-  const goalieOrder = (rows) => {
-    const counts = d3.rollups(rows, (v) => ({ n: v.length, name: v[0].name }), (r) => r.playerId);
-    return counts.sort((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name)).map(([id, v], i) => ({ id, name: v.name, color: GOALIE_COLORS[i % GOALIE_COLORS.length] }));
-  };
-  sjSeason.draw('goalieLegend', (el) => {
-    const d = sjSeason.data('goalieTrend');
-    if (d.status !== 'ok' || !Array.isArray(d.data)) { el.replaceChildren(); return; }
-    el.replaceChildren(...goalieOrder(d.data).map((g) => {
-      const s = node('span');
-      const key = node('i', 'sj-sw');
-      key.style.background = g.color;
-      s.append(key, g.name);
-      return s;
-    }));
-  });
-  sjSeason.draw('goalieChart', (el) => {
-    const d = loaded(el, 'goalieTrend');
-    if (!d) return;
-    if (d.status !== 'ok' || !Array.isArray(d.data)) return message(el, "Goalie game logs didn't load.");
-    const rows = d.data.filter((r) => r.n != null);
-    if (!rows.length) return message(el, 'No goalie games yet.');
-    const order = goalieOrder(rows);
-    const W = el.clientWidth || 640;
-    const H = 260;
-    const m = { top: 12, right: 120, bottom: 28, left: 42 };
-    const maxN = d3.max(rows, (r) => r.n);
-    const x = d3.scaleLinear().domain([1, Math.max(2, maxN)]).range([m.left, W - m.right]);
-    // Each goalie's 90% luck range (goalieStats) hangs off the end of the running line.
-    const gs = sjSeason.data('goalieStats');
-    const luck = new Map(gs.status === 'ok' && Array.isArray(gs.data) ? gs.data.filter((g) => g.gsaxLuck != null).map((g) => [g.playerId, g]) : []);
-    const lastOf = (id) => rows.filter((r) => r.playerId === id).sort((a, b) => b.n - a.n)[0];
-    const ends0 = [...luck.keys()].map(lastOf).filter(Boolean);
-    const [ylo, yhi] = d3.extent([...rows.map((r) => r.gsaxTotal), ...ends0.flatMap((r) => [r.gsaxTotal - luck.get(r.playerId).gsaxLuck, r.gsaxTotal + luck.get(r.playerId).gsaxLuck])]);
-    const y = d3.scaleLinear().domain([Math.min(-2, ylo), Math.max(2, yhi)]).nice().range([H - m.bottom, m.top]);
-    const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H)
-      .attr('role', 'img').attr('aria-label', 'Running goals saved above expected for each Sharks goalie by team game');
-    svg.append('g').attr('class', 'sj-grid').selectAll('line').data(y.ticks(5)).join('line')
-      .attr('x1', m.left).attr('x2', W - m.right).attr('y1', (v) => y(v)).attr('y2', (v) => y(v));
-    svg.append('line').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)').style('stroke-width', 1.5);
-    const nt = Math.min(maxN, W < 480 ? 5 : 10);
-    svg.append('g').attr('class', 'sj-axis').attr('transform', `translate(0,${H - m.bottom})`)
-      .call(d3.axisBottom(x).tickValues(x.ticks(nt).filter(Number.isInteger)).tickFormat(d3.format('d')).tickSizeOuter(0));
-    svg.append('g').attr('class', 'sj-axis').attr('transform', `translate(${m.left},0)`)
-      .call(d3.axisLeft(y).ticks(5).tickFormat((v) => (v > 0 ? `+${v}` : `${v}`)).tickSize(0).tickPadding(8))
-      .call((g) => g.select('.domain').remove());
-    const ends = [];
-    for (const g of order) {
-      const pts = rows.filter((r) => r.playerId === g.id).sort((a, b) => a.n - b.n);
-      svg.append('path').attr('d', d3.line().x((r) => x(r.n)).y((r) => y(r.gsaxTotal))(pts))
-        .style('fill', 'none').style('stroke', g.color).style('stroke-width', 2).style('stroke-linejoin', 'round');
-      svg.append('g').selectAll('circle').data(pts).join('circle')
-        .attr('cx', (r) => x(r.n)).attr('cy', (r) => y(r.gsaxTotal)).attr('r', 4)
-        .style('fill', g.color).style('stroke', 'var(--color-bg)').style('stroke-width', 2);
-      const last = pts[pts.length - 1];
-      const lk = luck.get(g.id);
-      if (lk) {
-        svg.append('line').attr('x1', x(last.n)).attr('x2', x(last.n)).attr('y1', y(last.gsaxTotal - lk.gsaxLuck)).attr('y2', y(last.gsaxTotal + lk.gsaxLuck))
-          .style('stroke', g.color).style('stroke-width', 6).style('stroke-opacity', 0.25).style('stroke-linecap', 'round');
-      }
-      ends.push({ g, last, y: y(last.gsaxTotal) });
-    }
-    ends.sort((a, b) => a.y - b.y).forEach((e, i, arr) => { e.ty = i && e.y - arr[i - 1].ty < 15 ? arr[i - 1].ty + 15 : e.y; });
-    const lx = x(maxN) + 10;
-    for (const e of ends) {
-      svg.append('line').attr('x1', lx).attr('x2', lx + 8).attr('y1', e.ty).attr('y2', e.ty).style('stroke', e.g.color).style('stroke-width', 2).style('stroke-linecap', 'round');
-      const t = svg.append('text').attr('class', 'sj-endlabel').attr('x', lx + 12).attr('y', e.ty).attr('dy', '0.35em');
-      t.append('tspan').text(`${e.g.name.split(' ').slice(-1)[0]} `);
-      t.append('tspan').attr('data-source', sjSeason.pick('goalieTrend')).attr('data-field', 'gsaxTotal')
-        .attr('data-where', `rowId=${encodeURIComponent(e.last.rowId)}`).text(fmt('gsaxTotal', e.last.gsaxTotal));
-    }
-    const guide = svg.append('line').attr('y1', m.top).attr('y2', H - m.bottom).style('stroke', 'var(--cds-chart-axis)').attr('visibility', 'hidden');
-    el.replaceChildren(svg.node());
-    const tip = makeTip(el);
-    svg.append('rect').attr('x', m.left).attr('y', m.top).attr('width', Math.max(0, x(maxN) - m.left + 6)).attr('height', H - m.top - m.bottom)
-      .style('fill', 'transparent')
-      .on('pointermove pointerdown', (ev) => {
-        const [px] = d3.pointer(ev);
-        const n = Math.max(1, Math.min(maxN, Math.round(x.invert(px))));
-        guide.attr('x1', x(n)).attr('x2', x(n)).attr('visibility', 'visible');
-        const lines = [`Game ${n}`];
-        for (const g of order) {
-          const upto = rows.filter((r) => r.playerId === g.id && r.n <= n);
-          if (!upto.length) continue;
-          const cur = upto[upto.length - 1];
-          const played = cur.n === n ? ` · this game ${fmt('gsaxGame', cur.gsaxGame)} (${cur.shots - cur.goals}/${cur.shots} saves)` : '';
-          lines.push(`${g.name.split(' ').slice(-1)[0]}: ${fmt('gsaxTotal', cur.gsaxTotal)}${played}`);
-          const lk = luck.get(g.id);
-          if (lk && cur.n === lastOf(g.id).n) lines.push(`  season luck range ±${lk.gsaxLuck.toFixed(1)}: ${lk.gsaxVerdict}`);
-        }
-        const at = rows.find((r) => r.n === n);
-        tip.show(lines, x(n), at ? y(at.gsaxTotal) : y(0));
-      })
-      .on('pointerleave', () => { guide.attr('visibility', 'hidden'); tip.hide(); });
-  });
-
-  sjSeason.draw('goalieRows', (tbody) => {
-    const d = loaded(tbody, 'goalieStats');
-    if (!d) return;
-    if (d.status !== 'ok' || !Array.isArray(d.data)) return fillRows(tbody, [], 'playerId', "Goalie data didn't load.");
-    fillRows(tbody, d.data, 'playerId', 'No goalie appearances yet.', (td, f, r) => {
-      if (f === 'gsaxVerdict') td.classList.toggle('sj-up', /^above/.test(r.gsaxVerdict)) || td.classList.toggle('sj-down', /^below/.test(r.gsaxVerdict));
-    });
-  });
-
-  // Shared with the tab scripts that follow (shots.js).
-  window.sj = { DASH, KIND, fmt, shade, message, makeTip, fillRows, fingerprint, loaded, pressed, markSpan, selectedPlayerId, playerPending, seasonRows, openTab, tabs, choosePlayer, sortRows, unitFilter, unitName, unitMinMinutes, pickedFor, pickedNames };
+  // Shared with the tab scripts that follow (shots.js, skaters.js, goalies.js, ...).
+  window.sj = { DASH, KIND, fmt, shade, message, makeTip, fillRows, fingerprint, loaded, pressed, markSpan, selectedPlayerId, playerPending, seasonRows, openTab, tabs, choosePlayer, sortRows, unitFilter, unitName, unitMinMinutes, pickedFor, pickedNames,
+    byPlayer, minToi, node, ordinal, placeLabels, rowTips, otherXg };
 </script>
 <script src="shots.js"></script>
 <script src="mix.js"></script>
@@ -3452,3 +3179,5 @@
 <script src="danger.js"></script>
 <script src="linegames.js"></script>
 <script src="competition.js"></script>
+<script src="skaters.js"></script>
+<script src="goalies.js"></script>

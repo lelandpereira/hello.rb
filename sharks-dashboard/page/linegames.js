@@ -1,6 +1,6 @@
   // ===== Lines tab: the picked line or pairing game by game =====
   // Each game the unit played together at 5-on-5 (from both teams' NHL shift charts), as its xGF% in that game, sized by
-  // its minutes together, with its rolling xGF% over its last few games together. It follows the chance-quality picker.
+  // its minutes together, with its rolling xGF% over its last few games together. It shows the unit picked on the Lines tab.
   // Members of different lines overlap for a few seconds at line changes, so most units turn up for a moment in games
   // they didn't play as a unit: a game counts only with MIN_GAME minutes or more together.
   const SJ = window.sj;
@@ -77,7 +77,7 @@
     },
   });
 
-  // ----- The unit the chance-quality picker shows (danger.js) -----
+  // ----- The unit picked on the Lines tab (danger.js) -----
   const unit = () => (window.sjDangerUnit ? window.sjDangerUnit() : null);
   const gameRows = () => {
     const d = S.data('unitGames');
@@ -91,10 +91,6 @@
     return { f, a, min: list.reduce((t, r) => t + r.lgMin, 0), xgf: share(f, a) };
   };
 
-  S.draw('lgTitle', (el) => {
-    const u = unit();
-    el.textContent = u ? `${SJ.unitName(u)}, game by game` : 'Game by game';
-  });
   S.draw('lgCount', (el) => {
     const u = unit();
     const list = u ? gamesOf(u) : [];
@@ -216,6 +212,6 @@
       });
   });
 
-  const DRAWS = ['lgTitle', 'lgCount', 'lgSummary', 'lgChart', 'lgRows'];
+  const DRAWS = ['lgCount', 'lgSummary', 'lgChart', 'lgRows'];
   window.sjLineDraws = (window.sjLineDraws || []).concat(DRAWS);
   window.sjDangerDraws = (window.sjDangerDraws || []).concat(DRAWS);

@@ -90,8 +90,10 @@
     },
   });
 
-  // ----- Which unit is shown -----
-  let picked = null; // lineId, kept across redraws; falls back to the most-used unit shown.
+  // ----- Which unit is shown in detail -----
+  // Lines or pairings, from the Lines tab's switch; the unit picked in any of its lists, or the most-used one shown.
+  let picked = null; // lineId, kept across redraws
+  const kindNow = () => SJ.pressed('compunit', 'line');
   const unitRows = () => {
     const d = S.data('unitDanger');
     return d.status === 'ok' && Array.isArray(d.data) ? d.data : null;
@@ -100,9 +102,10 @@
   const current = () => {
     const rows = unitRows();
     if (!rows) return null;
+    const kind = kindNow();
     const p = rows.find((u) => u.lineId === picked);
-    if (p && SJ.unitFilter(p.unit)(p)) return p;
-    return shownOf(rows, 'line')[0] ?? shownOf(rows, 'pairing')[0] ?? null;
+    if (p && p.unit === kind && SJ.unitFilter(kind)(p)) return p;
+    return shownOf(rows, kind)[0] ?? null;
   };
   const nhlOf = () => {
     const d = S.data('dangerNhl');
@@ -124,42 +127,24 @@
     return n;
   };
   const pct = (v) => (v == null ? DASH : `${Math.round(v)}%`);
-  const DRAWS = ['dangerPick', 'dangerTitle', 'dangerMinutes', 'dangerDetail', 'dangerDetailRows', 'dangerListTitle', 'dangerListWord', 'dangerScale', 'dangerList', 'dangerListRows'];
-  // The game-by-game chart (linegames.js) shows the same unit and adds its drawings to window.sjDangerDraws.
-  const redraw = () => DRAWS.concat(window.sjDangerDraws || []).forEach((n) => S.draw(n));
+  const DRAWS = ['dangerTitle', 'dangerMinutes', 'dangerDetail', 'dangerDetailRows', 'dangerListTitle', 'dangerListWord', 'dangerScale', 'dangerList', 'dangerListRows'];
+  const DETAIL = ['dangerTitle', 'dangerMinutes', 'dangerDetail', 'dangerDetailRows', 'dangerListRows'];
   window.sjDangerUnit = () => current();
+  // A row in any of the lists (data-pick, drawn as a pressed button) picks its unit: the lists only change which row
+  // is pressed, and the detail redraws. The game-by-game chart (linegames.js) and the competition detail
+  // (competition.js) show the same unit and add their drawings to window.sjDangerDraws.
   const choose = (id) => {
     picked = id;
-    redraw();
+    const cur = current()?.lineId;
+    document.querySelectorAll('#tab-lines [data-pick]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === cur)));
+    DETAIL.concat(window.sjDangerDraws || []).forEach((n) => S.draw(n));
   };
-
-  S.draw('dangerPick', (sel) => {
-    const rows = unitRows();
-    if (!rows) {
-      sel.replaceChildren(new Option(S.data('unitDanger').status === 'loading' ? 'Loading…' : "Data didn't load", ''));
-      return;
-    }
-    const groups = [['line', 'Forward lines'], ['pairing', 'Defence pairings']].map(([unit, label]) => {
-      const og = document.createElement('optgroup');
-      og.label = label;
-      const list = shownOf(rows, unit);
-      if (list.length) og.append(...list.map((u) => new Option(`${SJ.unitName(u)} · ${u.toi} min`, u.lineId)));
-      else {
-        const none = new Option(`None at ${SJ.unitMinMinutes()}+ minutes`, '');
-        none.disabled = true;
-        og.append(none);
-      }
-      return og;
-    });
-    sel.replaceChildren(...groups);
-    sel.value = current()?.lineId ?? '';
-    sel.onchange = () => { if (sel.value) choose(sel.value); };
-  });
+  window.sjPickUnit = choose;
 
   S.draw('dangerTitle', (el) => {
     const rows = unitRows();
     const u = current();
-    el.textContent = u ? SJ.unitName(u) : rows ? 'No line or pairing to show' : '—';
+    el.textContent = u ? SJ.unitName(u) : rows ? `No ${kindWord(kindNow())} to show` : '—';
   });
   S.draw('dangerMinutes', (el) => {
     const u = current();
@@ -173,7 +158,7 @@
     const rows = unitRows();
     if (!rows) return message(el, "The lines and pairings didn't load.");
     const u = current();
-    if (!u) return message(el, emptyText('line'));
+    if (!u) return message(el, emptyText(kindNow()));
     const nhl = nhlOf();
     const peers = shownOf(rows, u.unit);
     const panels = TIERS.map(([k, name, def, dp]) => {
@@ -265,18 +250,17 @@
       dzAgainst60: u[`${k}Against60`],
       dzNhl60: nhl[k] ?? null,
     })) : [];
-    SJ.fillRows(tbody, rows, 'rowId', unitRows() ? emptyText('line') : "The lines and pairings didn't load.");
+    SJ.fillRows(tbody, rows, 'rowId', unitRows() ? emptyText(kindNow()) : "The lines and pairings didn't load.");
   });
 
   // ----- Every unit of the same kind: share of the chances at one level -----
   const tierNow = () => SJ.pressed('dangertier', 'hi');
   S.draw('dangerListTitle', (el) => {
-    const u = current();
-    const kind = u?.unit === 'pairing' ? 'Defence pairings' : 'Forward lines';
+    const kind = kindNow() === 'pairing' ? 'Defence pairings' : 'Forward lines';
     el.textContent = `${kind}: share of ${TIER_WORD[tierNow()]} chances`;
   });
   S.draw('dangerListWord', (el) => {
-    el.textContent = current()?.unit === 'pairing' ? 'Pairing' : 'Line';
+    el.textContent = kindNow() === 'pairing' ? 'Pairing' : 'Line';
   });
   S.draw('dangerScale', (el) => {
     if (!unitRows()) { el.replaceChildren(); return; }
@@ -293,7 +277,7 @@
     const rows = unitRows();
     if (!rows) return message(el, "The lines and pairings didn't load.");
     const u = current();
-    if (!u) return message(el, emptyText('line'));
+    if (!u) return message(el, emptyText(kindNow()));
     const k = tierNow();
     const list = shownOf(rows, u.unit);
     const word = TIER_WORD[k];
@@ -302,8 +286,9 @@
       const a = r[`${k}Against`];
       const n = f + a;
       const s = r[`${k}Share`];
-      const row = node('button', `sj-dz-row${n < FEW ? ' sj-thin' : ''}`);
+      const row = node('button', `sj-dz-row sj-pickrow${n < FEW ? ' sj-thin' : ''}`);
       row.type = 'button';
+      row.dataset.pick = r.lineId;
       row.setAttribute('aria-pressed', String(r.lineId === u.lineId));
       row.setAttribute('aria-label', `${SJ.unitName(r)}: ${n ? `${Math.round(s)}% of ${word} chances, ${f} for and ${a} against` : `no ${word} chances`}, ${r.toi} minutes`);
       const track = node('span', 'sj-u-track');
@@ -344,7 +329,7 @@
           `${f} for, ${a} against in ${r.toi} minutes together`,
           `Per 60: ${r[`${k}For60`].toFixed(2)} for, ${r[`${k}Against60`].toFixed(2)} against${nhl[k] ? ` (NHL average ${nhl[k].toFixed(2)})` : ''}`,
           f + a < FEW ? 'Few chances: read with care' : '',
-          r.lineId === current()?.lineId ? 'Shown on the left' : 'Select to see it in detail',
+          r.lineId === current()?.lineId ? 'Shown in detail below' : 'Select to see it in detail below',
         ].filter(Boolean), px, py);
       };
       row.addEventListener('pointermove', show);
@@ -357,8 +342,8 @@
     if (!d) return;
     const rows = unitRows();
     const u = current();
-    const list = rows && u ? shownOf(rows, u.unit) : [];
-    SJ.fillRows(tbody, SJ.sortRows(tbody, list, 'toi'), 'lineId', rows ? emptyText(u?.unit ?? 'line') : "The lines and pairings didn't load.", (td, f, r) => {
+    const list = rows ? shownOf(rows, kindNow()) : [];
+    SJ.fillRows(tbody, SJ.sortRows(tbody, list, 'toi'), 'lineId', rows ? emptyText(kindNow()) : "The lines and pairings didn't load.", (td, f, r) => {
       if (f === 'name') td.textContent = SJ.unitName(r);
       const m = /^(hi|md|lo)Share$/.exec(f);
       if (m && r[f] != null && r[`${m[1]}For`] + r[`${m[1]}Against`] >= FEW) SJ.shade(td, (r[f] - 50) / 20);

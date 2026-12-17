@@ -63,6 +63,22 @@ const shots = opt(argv, '--shots', '');
     await page.evaluate(() => window.scrollTo(0, 0));
   };
   const out = { width, params, errors: [], tabs: {} };
+  // Every combination of the open tab's view switches (a .sj-seg marked data-lens): each shows a different part of the
+  // tab, drawn only while it shows, so each is saved as its own view, "tab~group=value,...". Then back to the defaults.
+  const lensViews = async (tid) => {
+    const groups = await page.evaluate(() => {
+      const p = [...document.querySelectorAll('.sj-tabpanel')].find((x) => !x.hidden);
+      return p ? [...p.querySelectorAll('.sj-seg[data-lens]')].map((g) => ({ g: g.dataset.group, vals: [...g.querySelectorAll('button[data-value]')].map((b) => b.dataset.value), cur: g.querySelector('button[aria-pressed="true"]')?.dataset.value })) : [];
+    });
+    if (!groups.length) return;
+    const press = (c) => page.evaluate((c) => { for (const [g, v] of c) document.querySelector(`.sj-seg[data-group="${g}"] button[data-value="${v}"]`)?.click(); }, c);
+    const combos = groups.reduce((acc, g) => acc.flatMap((c) => g.vals.map((v) => c.concat([[g.g, v]]))), [[]]);
+    for (const c of combos.slice(0, 80)) {
+      await press(c); await settle(); await readDown();
+      out.tabs[`${tid}~${c.map(([g, v]) => `${g}=${v}`).join(',')}`] = await snap();
+    }
+    await press(groups.map((g) => [g.g, g.cur])); await settle();
+  };
   await readDown();
   out.tabs._initial = await snap();
   for (const tid of tabIds) {
@@ -72,6 +88,7 @@ const shots = opt(argv, '--shots', '');
     await readDown();
     out.tabs[tid] = await snap();
     if (shots) await page.screenshot({ path: `${shots}-${tid}.png`, fullPage: true });
+    await lensViews(tid);
   }
   if (each) {
     await page.click('#' + each.tab); await settle();
@@ -88,6 +105,7 @@ const shots = opt(argv, '--shots', '');
       await page.click(c.sel); await settle();
       out.tabs['click' + i + ':' + c.name] = await snap();
       if (shots) await page.screenshot({ path: `${shots}-click${i}.png`, fullPage: true });
+      await lensViews('click' + i + ':' + c.name);
     } catch (e) { out.errors.push('click ' + c.sel + ': ' + e.message.slice(0, 200)); }
   }
   if (hover) {
