@@ -32,8 +32,11 @@ HIST_URL = "https://peter-tanner.com/moneypuck/downloads/historicalOneRowPerSeas
 LAST = 2025  # the last complete season (2025-26); the current one comes daily from build_data.py
 LAST_URL = f"{bd.BASE}/seasonSummary/{LAST}/regular/skaters.csv"
 LOOKUP_URL = f"{bd.BASE}/playerBios/allPlayersLookup.csv"
-BIOS_URL = ("https://api.nhle.com/stats/rest/en/skater/bios?isAggregate=true&isGame=false&limit=100&start={start}"
-            "&sort=playerId&cayenneExp=gameTypeId=2%20and%20seasonId%3E=20082009%20and%20seasonId%3C=20262027")
+# The NHL's stats API answers only queries in the form NHL.com's own stats pages send (see nhl_report_url in
+# build_data.py): these parameters in this order, a JSON sort, and the season range written upper bound first.
+BIOS_URL = ("https://api.nhle.com/stats/rest/en/skater/bios?isAggregate=true&isGame=false"
+            "&sort=%5B%7B%22property%22:%22playerId%22,%22direction%22:%22ASC%22%7D%5D&start={start}&limit=100"
+            "&cayenneExp=gameTypeId=2%20and%20seasonId%3C=20262027%20and%20seasonId%3E=20082009")
 KEEP = ["playerId", "name", "position", "situation", "games_played", "icetime", "gameScore", "I_F_goals",
         "I_F_primaryAssists", "I_F_points", "I_F_xGoals", "OnIce_F_flurryScoreVenueAdjustedxGoals",
         "OnIce_A_flurryScoreVenueAdjustedxGoals", "OnIce_F_xGoals", "OnIce_A_xGoals", "OffIce_F_xGoals",

@@ -37,6 +37,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from html.parser import HTMLParser
@@ -1128,7 +1129,7 @@ def build_season(season, logs):
     season_id = f"{season}{int(season) + 1}"
     nhl_teams = [
         {"teamFullName": t["teamFullName"], "teamId": t["teamId"], **{k: t.get(k) for k in NHL_TEAM_FIELDS}}
-        for t in fetch_json(NHL_URL.format(season_id=season_id))["data"]
+        for t in nhl_report("summary", season_id, False)
     ]
     # Each team's even-strength zone time from NHL EDGE.
     for t in nhl_teams:
@@ -1195,16 +1196,25 @@ ROW_ORDER = {
     "lines": ("lineId",), "leagueSkaters": ("playerId",), "nhlTeams": ("teamId",), "edge": ("playerId",),
     "devNow": ("playerId",), "competition": ("kind", "id"),
 }
-NHL_URL = "https://api.nhle.com/stats/rest/en/team/summary?cayenneExp=seasonId={season_id}%20and%20gameTypeId=2"
 EDGE_URL = "https://api-web.nhle.com/v1/edge/skater-detail/{playerId}/{season_id}/2"
 EDGE_ZONE_URL = "https://api-web.nhle.com/v1/edge/skater-zone-time/{playerId}/{season_id}/2"
 EDGE_DISTANCE_URL = "https://api-web.nhle.com/v1/edge/skater-skating-distance-detail/{playerId}/{season_id}/2"
 EDGE_TEAM_URL = "https://api-web.nhle.com/v1/edge/team-zone-time-details/{teamId}/{season_id}/2"
 STANDINGS_URL = "https://api-web.nhle.com/v1/standings/now"
 SCHEDULE_URL = "https://api-web.nhle.com/v1/club-schedule-season/{team}/{season_id}"
-NHL_REPORT_URL = ("https://api.nhle.com/stats/rest/en/team/{report}?isAggregate=false&isGame={game}"
-                  "&start={start}&limit=100&sort={sort}&cayenneExp={where}")
-NHL_TEAM_ID = 28  # the Sharks in the NHL's stats API
+NHL_FRANCHISE_ID = 29  # the Sharks in the NHL's stats API
+
+
+def nhl_report_url(report, season_id, per_game, franchise_id=None, start=0):
+    """One page (100 rows) of one of the NHL's team stats reports for a regular season. The API answers only
+    queries in the form NHL.com's own stats pages send: every parameter below, a JSON sort that ends with
+    teamId, the season as a range after the game type, and one team by its franchise id, ahead of both."""
+    sort = [{"property": k, "direction": "ASC"} for k in (["gameId"] if per_game else []) + ["teamId"]]
+    where = (f"franchiseId={franchise_id} and " if franchise_id else "") + \
+        f"gameTypeId=2 and seasonId<={season_id} and seasonId>={season_id}"
+    return (f"https://api.nhle.com/stats/rest/en/team/{report}?isAggregate=false&isGame={str(per_game).lower()}"
+            f"&sort={urllib.parse.quote(json.dumps(sort, separators=(',', ':')), safe=':,')}"
+            f"&start={start}&limit=100&cayenneExp={urllib.parse.quote(where, safe='=')}")
 
 
 def build_standings(season_id):
@@ -1230,14 +1240,12 @@ def build_standings(season_id):
     return rows
 
 
-def nhl_report(report, season_id, per_game, team_id=None):
+def nhl_report(report, season_id, per_game, franchise_id=None):
     """Every row of one of the NHL's team stats reports for a regular season, page by page (100 rows a page):
     per game (one row per team per game) or per season (one row per team)."""
-    where = f"seasonId={season_id}%20and%20gameTypeId=2" + (f"%20and%20teamId={team_id}" if team_id else "")
     rows, start = [], 0
     while True:
-        page = fetch_json(NHL_REPORT_URL.format(report=report, game=str(per_game).lower(), start=start,
-                                                sort="gameId" if per_game else "teamId", where=where))
+        page = fetch_json(nhl_report_url(report, season_id, per_game, franchise_id, start))
         rows.extend(page["data"])
         start += 100
         if not page["data"] or start >= page.get("total", 0):
@@ -1249,8 +1257,8 @@ def build_special(season):
     the NHL's official per-game and per-season reports: opportunities, times shorthanded and goals, so the
     dashboard's PP% and PK% over any run of games is a ratio of the NHL's own counts."""
     season_id = f"{season}{int(season) + 1}"
-    pp = {r["gameId"]: r for r in nhl_report("powerplay", season_id, True, NHL_TEAM_ID)}
-    pk = {r["gameId"]: r for r in nhl_report("penaltykill", season_id, True, NHL_TEAM_ID)}
+    pp = {r["gameId"]: r for r in nhl_report("powerplay", season_id, True, NHL_FRANCHISE_ID)}
+    pk = {r["gameId"]: r for r in nhl_report("penaltykill", season_id, True, NHL_FRANCHISE_ID)}
     if set(pp) != set(pk):
         raise IOError(f"{season}: the power-play and penalty-kill reports list different games")
     rows = []
@@ -1314,7 +1322,7 @@ INPUTS = {
     "lines": f"{BASE}/seasonSummary/<season>/regular/lines.csv",
     "leagueSkaters": f"{BASE}/seasonSummary/<season>/regular/skaters.csv",
     "skaterGames": f"{BASE}/careers/gameByGame/regular/skaters/<playerId>.csv",
-    "nhlTeams": NHL_URL.replace("{season_id}", "<seasonId>") + " and "
+    "nhlTeams": nhl_report_url("summary", "<seasonId>", False).replace("%3CseasonId%3E", "<seasonId>") + " and "
                 + EDGE_TEAM_URL.replace("{teamId}", "<teamId>").replace("{season_id}", "<seasonId>"),
     "edge": EDGE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + ", "
             + EDGE_ZONE_URL.replace("{playerId}", "<playerId>").replace("{season_id}", "<seasonId>") + " and "
@@ -1348,8 +1356,8 @@ INPUTS = {
     "standingsNow": STANDINGS_URL + " (today's standings, current season only)",
     "schedule": SCHEDULE_URL.replace("{team}", TEAM).replace("{season_id}", "<seasonId>")
                 + " (regular-season games only, current season only)",
-    "specialGames": NHL_REPORT_URL.format(report="powerplay", game="true", start="<start>", sort="gameId",
-                                          where=f"seasonId=<seasonId>%20and%20gameTypeId=2%20and%20teamId={NHL_TEAM_ID}")
+    "specialGames": nhl_report_url("powerplay", "<seasonId>", True, NHL_FRANCHISE_ID, "<start>")
+                    .replace("%3CseasonId%3E", "<seasonId>")
                     + " and the same for penaltykill (the Sharks' games), and both with isGame=false for every team "
                       "(summed into the NHL row)",
     "competition": SHIFT_URL.replace("{gameId}", "<gameId>") + " for both teams' shifts in each Sharks game (for a "
