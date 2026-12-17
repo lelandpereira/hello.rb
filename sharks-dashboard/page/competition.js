@@ -249,7 +249,6 @@
   S.draw('pdComp', (el) => {
     const rows = compRows();
     const me = meRow(rows);
-    const team = teamRow(rows);
     const f = el.dataset.field;
     if (!me) { el.textContent = DASH; return; }
     if (f === 'qcTop') { el.replaceChildren(markSpan('unitComp', 'qcTopPct', where(me), whole(me.qcTopPct))); return; }
@@ -265,10 +264,10 @@
       el.textContent = me.qcMin >= SKATER_MIN && me.qcTop != null ? ordinal(1 + pool.filter((r) => r.qcTop > me.qcTop).length) : DASH;
     }
   });
+  // Stored empty and never hidden (a drawing under [hidden] never runs); CSS hides it while it is empty.
   S.draw('pdCompNote', (el) => {
     const me = meRow(compRows());
-    el.hidden = !me || me.qcMin >= SKATER_MIN;
-    el.textContent = me ? `Only ${Math.round(me.qcMin)} minutes at 5-on-5 so far: too few to read much into, and not ranked.` : '';
+    el.textContent = me && me.qcMin < SKATER_MIN ? `Only ${Math.round(me.qcMin)} minutes at 5-on-5 so far: too few to read much into, and not ranked.` : '';
   });
   S.draw('pdCompBars', (el) => {
     const d = SJ.loaded(el, 'unitComp');

@@ -118,79 +118,82 @@
     title: 'Overview: goal differential bridge',
     description: "The Sharks' goal differential split into parts that add up to it exactly: 5-on-5 chances (xGF - xGA), 5-on-5 finishing (goals for - xGF), 5-on-5 goaltending (xGA - goals against), power play (goals for - against at 5 on 4), penalty kill (at 4 on 5) and other (the rest), against the actual goal differential in all situations from the games file. MoneyPuck leaves shootout goals out, so the total can differ from the NHL standings. The three 5-on-5 parts are rounded to 0.1 so they add up to the 5-on-5 goal differential. Per 82 is the part over the games played times 82; rank is among all teams on the part per game played (1 = best), and the actual total's rank is the NHL standings' goal differential per game. Fails with a clear error if the parts do not add up to the actual goal differential within 0.05, or if the league and games files cover different games." + ADJ_NOTE,
     inputs: ['league', 'leagueArchive', 'games', 'gamesArchive', 'nhlTeams', 'nhlTeamsArchive'],
-    fn: (leagueNow, leaguePast, gamesNow, gamesPast, teamsNow, teamsPast) => {
-      const adj = ovAdj();
-      const [XF, XA] = xgCols(adj);
-      const season = seasonOf(gamesNow);
-      const league = inSeason(season, leagueNow, leaguePast);
-      const all = inSeason(season, gamesNow, gamesPast).filter((g) => g.situation === 'all');
-      if (!all.length) return [];
-      const at = (sit) => new Map(league.filter((t) => t.situation === sit).map((t) => [t.team, t]));
-      const ev = at('5on5');
-      const pp = at('5on4');
-      const pk = at('4on5');
-      const sj = { ev: ev.get(TEAM), pp: pp.get(TEAM), pk: pk.get(TEAM) };
-      if (!sj.ev || !sj.pp || !sj.pk) return [];
-      if (sj.ev.games_played !== all.length) {
-        throw new Error(`Goal bridge: the league file covers ${sj.ev.games_played} Sharks games and the games file ${all.length}, so the parts and the total would not cover the same games.`);
-      }
-      const partOf = {
-        chances: (t) => t.ev[XF] - t.ev[XA],
-        finishing: (t) => t.ev.goalsFor - t.ev[XF],
-        goaltending: (t) => t.ev[XA] - t.ev.goalsAgainst,
-        pp: (t) => t.pp.goalsFor - t.pp.goalsAgainst,
-        pk: (t) => t.pk.goalsFor - t.pk.goalsAgainst,
-      };
-      const actual = all.reduce((s, g) => s + g.goalsFor - g.goalsAgainst, 0);
-      const raw = Object.fromEntries(Object.entries(partOf).map(([k, f]) => [k, f(sj)]));
-      raw.other = actual - (raw.chances + raw.finishing + raw.goaltending + raw.pp + raw.pk);
-      // The three 5-on-5 parts, rounded to 0.1 by largest remainder so that they add up to the 5-on-5 goal differential.
-      const ev5 = sj.ev.goalsFor - sj.ev.goalsAgainst;
-      const keys5 = ['chances', 'finishing', 'goaltending'];
-      const tenths = keys5.map((k) => raw[k] * 10);
-      const floors = tenths.map(Math.floor);
-      let left = Math.round(ev5 * 10) - floors.reduce((s, v) => s + v, 0);
-      const order = tenths.map((v, i) => [v - floors[i], i]).sort((a, b) => b[0] - a[0]);
-      for (const [, i] of order) { if (left <= 0) break; floors[i] += 1; left -= 1; }
-      const shown = Object.fromEntries(keys5.map((k, i) => [k, floors[i] / 10]));
-      shown.pp = raw.pp;
-      shown.pk = raw.pk;
-      shown.other = round(raw.other, 1);
-      shown.actual = actual;
-      const sum = Object.entries(raw).reduce((s, [, v]) => s + v, 0);
-      const shownSum = ['chances', 'finishing', 'goaltending', 'pp', 'pk', 'other'].reduce((s, k) => s + shown[k], 0);
-      if (Math.abs(sum - actual) > 0.05 || Math.abs(shownSum - actual) > 0.05) {
-        throw new Error(`Goal bridge: the parts add up to ${shownSum.toFixed(2)} but the goal differential is ${actual}.`);
-      }
-      // Ranks: every team on the same part, per game played.
-      const teamIds = [...ev.keys()].filter((t) => pp.has(t) && pk.has(t));
-      const perGame = (k, t) => partOf[k]({ ev: ev.get(t), pp: pp.get(t), pk: pk.get(t) }) / ev.get(t).games_played;
-      const nhl = inSeason(season, teamsNow, teamsPast);
-      const nhlGd = (t) => (t.goalsForPerGame - t.goalsAgainstPerGame) * t.gamesPlayed;
-      const nhlSj = nhl.find((t) => t.teamFullName === TEAM_NAME);
-      const gp = all.length;
-      let run = 0;
-      const xgMode = adj ? 'adjusted' : 'raw';
-      return BRIDGE.map(({ k, label, what }) => {
-        const v = shown[k];
-        const row = { rowId: k, label, what: keys5.includes(k) ? what.replace('xG', `${xgMode} xG`) : what, xgMode, goals: round(v, 1), per82: round((v / gp) * 82, 1), gp, start: round(k === 'actual' ? 0 : run, 1) };
-        if (k !== 'actual') run += v;
-        row.end = round(k === 'actual' ? v : run, 1);
-        if (partOf[k]) {
-          const mine = perGame(k, TEAM);
-          row.rank = rankOf(teamIds, (t) => perGame(k, t), mine);
-          row.rankLabel = ordinal(row.rank);
-          row.teams = teamIds.length;
-        } else if (k === 'actual' && nhlSj) {
-          row.nhlGd = round(nhlGd(nhlSj), 0);
-          row.rank = rankOf(nhl, (t) => nhlGd(t) / t.gamesPlayed, nhlGd(nhlSj) / nhlSj.gamesPlayed);
-          row.rankLabel = ordinal(row.rank);
-          row.teams = nhl.length;
-        }
-        return row;
-      });
-    },
+    fn: (...files) => bridgeOf(...files),
   });
+  // The bridge rows, or an error when the files disagree. The read (below) works it out from the same files rather than
+  // taking the bridge as an input, so that a morning when MoneyPuck's two files disagree blanks only the bridge.
+  function bridgeOf(leagueNow, leaguePast, gamesNow, gamesPast, teamsNow, teamsPast) {
+    const adj = ovAdj();
+    const [XF, XA] = xgCols(adj);
+    const season = seasonOf(gamesNow);
+    const league = inSeason(season, leagueNow, leaguePast);
+    const all = inSeason(season, gamesNow, gamesPast).filter((g) => g.situation === 'all');
+    if (!all.length) return [];
+    const at = (sit) => new Map(league.filter((t) => t.situation === sit).map((t) => [t.team, t]));
+    const ev = at('5on5');
+    const pp = at('5on4');
+    const pk = at('4on5');
+    const sj = { ev: ev.get(TEAM), pp: pp.get(TEAM), pk: pk.get(TEAM) };
+    if (!sj.ev || !sj.pp || !sj.pk) return [];
+    if (sj.ev.games_played !== all.length) {
+      throw new Error(`Goal bridge: the league file covers ${sj.ev.games_played} Sharks games and the games file ${all.length}, so the parts and the total would not cover the same games.`);
+    }
+    const partOf = {
+      chances: (t) => t.ev[XF] - t.ev[XA],
+      finishing: (t) => t.ev.goalsFor - t.ev[XF],
+      goaltending: (t) => t.ev[XA] - t.ev.goalsAgainst,
+      pp: (t) => t.pp.goalsFor - t.pp.goalsAgainst,
+      pk: (t) => t.pk.goalsFor - t.pk.goalsAgainst,
+    };
+    const actual = all.reduce((s, g) => s + g.goalsFor - g.goalsAgainst, 0);
+    const raw = Object.fromEntries(Object.entries(partOf).map(([k, f]) => [k, f(sj)]));
+    raw.other = actual - (raw.chances + raw.finishing + raw.goaltending + raw.pp + raw.pk);
+    // The three 5-on-5 parts, rounded to 0.1 by largest remainder so that they add up to the 5-on-5 goal differential.
+    const ev5 = sj.ev.goalsFor - sj.ev.goalsAgainst;
+    const keys5 = ['chances', 'finishing', 'goaltending'];
+    const tenths = keys5.map((k) => raw[k] * 10);
+    const floors = tenths.map(Math.floor);
+    let left = Math.round(ev5 * 10) - floors.reduce((s, v) => s + v, 0);
+    const order = tenths.map((v, i) => [v - floors[i], i]).sort((a, b) => b[0] - a[0]);
+    for (const [, i] of order) { if (left <= 0) break; floors[i] += 1; left -= 1; }
+    const shown = Object.fromEntries(keys5.map((k, i) => [k, floors[i] / 10]));
+    shown.pp = raw.pp;
+    shown.pk = raw.pk;
+    shown.other = round(raw.other, 1);
+    shown.actual = actual;
+    const sum = Object.entries(raw).reduce((s, [, v]) => s + v, 0);
+    const shownSum = ['chances', 'finishing', 'goaltending', 'pp', 'pk', 'other'].reduce((s, k) => s + shown[k], 0);
+    if (Math.abs(sum - actual) > 0.05 || Math.abs(shownSum - actual) > 0.05) {
+      throw new Error(`Goal bridge: the parts add up to ${shownSum.toFixed(2)} but the goal differential is ${actual}.`);
+    }
+    // Ranks: every team on the same part, per game played.
+    const teamIds = [...ev.keys()].filter((t) => pp.has(t) && pk.has(t));
+    const perGame = (k, t) => partOf[k]({ ev: ev.get(t), pp: pp.get(t), pk: pk.get(t) }) / ev.get(t).games_played;
+    const nhl = inSeason(season, teamsNow, teamsPast);
+    const nhlGd = (t) => (t.goalsForPerGame - t.goalsAgainstPerGame) * t.gamesPlayed;
+    const nhlSj = nhl.find((t) => t.teamFullName === TEAM_NAME);
+    const gp = all.length;
+    let run = 0;
+    const xgMode = adj ? 'adjusted' : 'raw';
+    return BRIDGE.map(({ k, label, what }) => {
+      const v = shown[k];
+      const row = { rowId: k, label, what: keys5.includes(k) ? what.replace('xG', `${xgMode} xG`) : what, xgMode, goals: round(v, 1), per82: round((v / gp) * 82, 1), gp, start: round(k === 'actual' ? 0 : run, 1) };
+      if (k !== 'actual') run += v;
+      row.end = round(k === 'actual' ? v : run, 1);
+      if (partOf[k]) {
+        const mine = perGame(k, TEAM);
+        row.rank = rankOf(teamIds, (t) => perGame(k, t), mine);
+        row.rankLabel = ordinal(row.rank);
+        row.teams = teamIds.length;
+      } else if (k === 'actual' && nhlSj) {
+        row.nhlGd = round(nhlGd(nhlSj), 0);
+        row.rank = rankOf(nhl, (t) => nhlGd(t) / t.gamesPlayed, nhlGd(nhlSj) / nhlSj.gamesPlayed);
+        row.rankLabel = ordinal(row.rank);
+        row.teams = nhl.length;
+      }
+      return row;
+    });
+  }
 
   // ----- Five factors: tiles with value, rank of 32 and percentile, and a last-10 check where it means something -----
   S.calc('ovFactors', {
@@ -283,8 +286,11 @@
   S.calc('ovRead', {
     title: 'Overview: the read',
     description: "Rule-based verdicts, one per row, sorted by the goals at stake (weight, from the goal bridge and goaltending): process (5-on-5 xGF%, its rank and 90% range, and the last 10 games against noise, from the team summary), finishing and saving (5-on-5 shooting and save % and PDO against its luck range), goaltending (goals saved above expected in all situations with its luck range), and special teams (power-play xGF/60 rank against power-play % rank, penalty-kill xGA/60 rank against penalty-kill % rank; gap = ranks 10 or more apart). tone is good, bad or neutral. A verdict whose data is missing is left out." + ADJ_NOTE,
-    inputs: ['ovSummary', 'ovLuck', 'ovFactors', 'ovBridge', 'ovStTeam', 'nhlTeams', 'nhlTeamsArchive', 'games'],
-    fn: (summary, luck, factors, bridge, st, teamsNow, teamsPast, gamesNow) => {
+    inputs: ['ovSummary', 'ovLuck', 'ovFactors', 'ovStTeam', 'league', 'leagueArchive', 'games', 'gamesArchive', 'nhlTeams', 'nhlTeamsArchive'],
+    fn: (summary, luck, factors, st, leagueNow, leaguePast, gamesNow, gamesPast, teamsNow, teamsPast) => {
+      // The goal bridge's parts weigh the verdicts; if the bridge can't be drawn, the verdicts still show, unweighted.
+      let bridge = [];
+      try { bridge = bridgeOf(leagueNow, leaguePast, gamesNow, gamesPast, teamsNow, teamsPast); } catch { bridge = []; }
       const season = seasonOf(gamesNow);
       const part = (k) => bridge.find((r) => r.rowId === k)?.goals ?? null;
       const out = [];
@@ -396,11 +402,10 @@
   });
 
   // ----- Young core (this season only; the Development tab's data) -----
-  const YOUNG_COMPS = true;
   dash.calc('ovYoung', {
     title: 'Overview: young core',
     description: "Each Shark 24 or under this season (the Development tab's young Sharks), with games played, the best and worst of the seven Development measures by same-age percentile (in Adjusted the shrunk estimate, in Raw the observed value, among every NHL season at the same age and position since 2008-09), and the closest finished comparable with what that player became at 23 to 27. This season only." + ADJ_NOTE,
-    inputs: YOUNG_COMPS ? ['ovDevPct', 'ovDevComps'] : ['ovDevPct'],
+    inputs: ['ovDevPct', 'ovDevComps'],
     fn: (pct, comps = []) => {
       const short = window.sjDev?.short ?? {};
       const keys = Object.keys(short);
@@ -974,7 +979,7 @@
       li.append(say(node('span', 'sj-ov-ymeta'), src, r.rowId, [r.pos, ' · age ', ['age', String(r.age)], ' · ', ['gp', String(r.gp)], ' GP']));
       li.append(say(node('span', 'sj-ov-ybest'), src, r.rowId, ['Best: ', ['bestShort', r.bestShort], ' ', ['bestPct', pctText(r.bestPct)], `${pctSuffix(r.bestPct)} pct`]));
       li.append(say(node('span', 'sj-ov-yworst'), src, r.rowId, ['Worst: ', ['worstShort', r.worstShort], ' ', ['worstPct', pctText(r.worstPct)], `${pctSuffix(r.worstPct)} pct`]));
-      if (YOUNG_COMPS) li.append(say(node('span', 'sj-ov-ycomp'), src, r.rowId, r.compName ? ['Comp: ', ['compName', r.compName], ...(r.compRole ? [' → ', ['compRole', r.compRole]] : [])] : ['No finished comparable']));
+      li.append(say(node('span', 'sj-ov-ycomp'), src, r.rowId, r.compName ? ['Comp: ', ['compName', r.compName], ...(r.compRole ? [' → ', ['compRole', r.compRole]] : [])] : ['No finished comparable']));
       return li;
     });
     el.replaceChildren(...items);

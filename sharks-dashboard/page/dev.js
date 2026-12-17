@@ -84,13 +84,14 @@
     const half = 1.645 * Math.sqrt(kr.sigma2 / (n + kr.k));
     return { obs, shr, lo: shr - half, hi: shr + half };
   };
-  // Every history season on the display scale, observed (not shrunk): kept between calcs while the inputs stay the same,
-  // one copy for each mode.
+  // Every history season on the display scale, observed (not shrunk): kept between calcs while the inputs stay the same
+  // (by fingerprint: each calc gets its own copy of its inputs), one copy for each mode.
   const seasonMemo = new Map();
   const seasonsOf = (hist, norms, adj) => {
     const mode = !!adj;
     const memo = seasonMemo.get(mode);
-    if (memo && memo.hist === hist && memo.norms === norms) return memo.rows;
+    const fp = `${SJ.fingerprint(hist)}|${SJ.fingerprint(norms)}`;
+    if (memo && memo.fp === fp) return memo.rows;
     const N = normMap(norms);
     const rows = [];
     for (const r of hist) {
@@ -102,7 +103,7 @@
       for (const m of M) v[m.k] = dv(m, m.raw(r, mode), norm);
       rows.push({ playerId: r.playerId, season, age: r.age, group, gp: r.gp, t5: r.t5, pool: r.t5 >= POOL_MIN, src: r, norm, v });
     }
-    seasonMemo.set(mode, { hist, norms, rows });
+    seasonMemo.set(mode, { fp, rows });
     return rows;
   };
 
@@ -384,7 +385,7 @@
   };
   const devTab = () => SJ.tabs.find((t) => t.getAttribute('aria-controls') === 'tab-dev');
   // From the Player tab: open this skater's Development view.
-  window.sjDev = { isYoung: (id) => !!youngRows()?.some((r) => r.playerId === id), open: (id) => { SJ.openTab(devTab(), { scroll: false }); choose(id, true); }, short: Object.fromEntries(M.map((m) => [m.k, m.short])) };
+  window.sjDev = { open: (id) => { SJ.openTab(devTab(), { scroll: false }); choose(id, true); }, short: Object.fromEntries(M.map((m) => [m.k, m.short])) };
 
   dash.draw('devPick', (sel) => {
     const rows = youngRows();
@@ -699,11 +700,30 @@
   });
 
   // ----- Player tab: a link to this skater's Development view -----
+  // Who is young needs only this season's file (devNow, ~100 KB), not the history behind devYoung (~1.8 MB), so the
+  // Player tab stays light. The same test as devYoung: with the Sharks this season, played, and 24 or under on Feb 1.
+  dash.calc('devYoungAges', {
+    title: 'Young Sharks this season: who, and their age',
+    description: "The playerId and age (on February 1 of the season) of every skater who has played for the Sharks this season and is still with them (MoneyPuck's team for the season), aged 24 or under: the same skaters as devYoung, without the estimates.",
+    inputs: ['devNow', 'games'],
+    fn: (now, games) => {
+      const cur = currentSeason(games);
+      const out = [];
+      for (const r of now) {
+        if (String(r.season) !== cur || r.team !== 'SJS' || !r.birthDate || !(r.gp > 0)) continue;
+        const age = ageOn(r.birthDate, cur);
+        if (age <= YOUNG_MAX) out.push({ playerId: r.playerId, age });
+      }
+      return out;
+    },
+  });
+  // Stored empty and never hidden (a drawing under [hidden] never runs); CSS hides it while it is empty.
   dash.draw('pdDevLink', (el) => {
+    const d = dash.data('devYoungAges');
+    if (d.status === 'loading' || SJ.playerPending()) return; // keep what is shown while either reloads
     const id = SJ.selectedPlayerId();
-    const y = youngRows()?.find((r) => r.playerId === id);
-    if (!y) { if (el.childNodes.length) el.replaceChildren(); if (!el.hidden) el.hidden = true; return; }
-    if (el.hidden) el.hidden = false;
+    const y = d.status === 'ok' && Array.isArray(d.data) ? d.data.find((r) => r.playerId === id) : null;
+    if (!y) { if (el.childNodes.length) el.replaceChildren(); return; }
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'sj-linkbtn';

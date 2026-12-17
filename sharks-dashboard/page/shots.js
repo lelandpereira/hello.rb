@@ -14,15 +14,20 @@
   const currentSeason = () => { const g = sjSeason.data('games'); return g.status === 'ok' && g.data[0] ? g.data[0].season : ''; };
   const shownSeason = () => String(dash.params().season || '') || currentSeason();
   // One season's rows of a dataset: the current-season file, or its Archive twin, read only when a past season is shown.
+  // Kept while the content is the same (by fingerprint: each read is a fresh copy), so it hands back the same array
+  // and the caches below, which compare arrays, hold between redraws.
   const memo = new Map();
   const seasonRowsOf = (id, season) => {
+    // While the games file (re)loads, this season isn't known yet: wait, keeping what is drawn, rather than read no rows.
+    if (!season && sjSeason.data('games').status === 'loading') return 'loading';
     const d = sjSeason.data(season === currentSeason() ? id : `${id}Archive`);
     if (d.status !== 'ok' || !Array.isArray(d.data)) return d.status === 'loading' ? 'loading' : null;
     const key = `${id}|${season}`;
+    const fp = SJ.fingerprint(d.data);
     const hit = memo.get(key);
-    if (hit && hit.src === d.data) return hit.rows;
+    if (hit && hit.fp === fp) return hit.rows;
     const rows = d.data.filter((r) => r.season === season);
-    memo.set(key, { src: d.data, rows });
+    memo.set(key, { fp, rows });
     return rows;
   };
   const useAdj = () => dash.params().xg === 'adj';
@@ -387,6 +392,7 @@
     const shots = seasonRowsOf('shots', season);
     if (shots === 'loading') return 'loading';
     const id = SJ.selectedPlayerId();
+    if (!id && SJ.playerPending()) return 'loading';
     if (!shots || !id) return null;
     const state = pdState();
     return { season, id, rows: shots.filter((s) => s.sharks === 1 && s.shooter === id && (state === 'all' || s.state === state)) };
@@ -474,6 +480,7 @@
     const sg = sjSeason.data(season === currentSeason() ? 'skaterGames' : 'skaterGamesArchive');
     if (sg.status === 'loading') return 'loading';
     const id = SJ.selectedPlayerId();
+    if (!id && SJ.playerPending()) return 'loading';
     if (!shots || !games || !grids || sg.status !== 'ok' || !id) return null;
     const metric = SJ.pressed('pdonmetric', 'att');
     const adj = useAdj();
@@ -553,7 +560,7 @@
   });
   sjSeason.draw('pdOnIceNote', (el) => {
     const d = SJ.loaded(el, 'onIceCoverage');
-    if (!d) return;
+    if (!d || SJ.playerPending()) return;
     const id = SJ.selectedPlayerId();
     const r = d.status === 'ok' && Array.isArray(d.data) ? d.data.find((x) => x.playerId === id) : null;
     if (!r) { el.textContent = ''; return; }
@@ -608,4 +615,4 @@
     pdonmetric: ['pdOnIceMap'],
   });
   // Shared with mix.js.
-  window.sjShot = { currentSeason, shownSeason, seasonRowsOf, credit };
+  window.sjShot = { shownSeason, seasonRowsOf };

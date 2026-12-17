@@ -655,7 +655,7 @@
       <div class="sj-section-head">
         <h2>Player page</h2>
         <p class="sj-note">Pick a skater here, or select a name in the table on the Skaters tab.</p>
-        <p class="sj-note" data-draw="pdDevLink" hidden></p>
+        <p class="sj-note" data-draw="pdDevLink"></p>
       </div>
       <label class="sj-field" for="player-pick">Skater
         <select id="player-pick" class="dash-select" data-draw="playerPick" data-source="players"></select>
@@ -718,7 +718,7 @@
           <div class="sj-pdzone-bars" data-draw="pdCompBars" data-source="unitComp" role="img" aria-label="This skater's 5-on-5 time against top, middle and depth lines beside the Sharks as a team"></div>
         </div>
       </div>
-      <p class="sj-note" data-draw="pdCompNote" hidden></p>
+      <p class="sj-note" data-draw="pdCompNote"></p>
       <div class="sj-tablewrap dash-skeleton sj-qc-pdtable">
         <table class="sj-table" data-source="unitComp">
           <thead><tr>
@@ -1433,6 +1433,22 @@
     }));
   };
 
+  // The dashboard hands every read of a source or calc a fresh copy of its rows, so a cache can't tell "the same data
+  // as last time" by the array: it compares this fingerprint of the content (the row count and a hash over every value).
+  const fingerprint = (rows) => {
+    let h = rows.length | 0;
+    for (const r of rows) {
+      for (const k in r) {
+        const v = r[k];
+        const n = typeof v === 'number' ? Math.round(v * 1e6)
+          : typeof v === 'string' ? v.length * 131 + (v.charCodeAt(0) || 0) * 7 + (v.charCodeAt(v.length >> 1) || 0) * 3 + (v.charCodeAt(v.length - 1) || 0)
+            : v == null ? 7 : v === true ? 11 : 13;
+        h = (Math.imul(h, 31) + n) | 0;
+      }
+    }
+    return h;
+  };
+
   const loaded = (el, id) => {
     const d = sjSeason.data(id);
     if (d.status === 'loading') return null;
@@ -1476,7 +1492,6 @@
     `${p.g} G, ${p.a} A, ${p.p} P · High-danger on ice ${p.hdFor} for, ${p.hdAgainst} against`,
   ].filter(Boolean);
 
-  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ----- When the data was last built, and when the daily refresh runs next -----
   // The "Sharks dashboard daily refresh" scheduled task starts at 6:59 AM Eastern and takes about two minutes.
@@ -1534,23 +1549,32 @@
   // ----- Tabs: one view at a time; the open tab is kept in the link -----
   const tabs = [...document.querySelectorAll('.sj-nav [role="tab"]')];
   const panelOf = (tab) => document.getElementById(tab.getAttribute('aria-controls'));
+  // The top of the box the page scrolls in: the viewer's own scroll box (the window elsewhere).
+  const scrollBoxTop = (el) => {
+    for (let a = el.parentElement; a; a = a.parentElement) if (/(auto|scroll)/.test(getComputedStyle(a).overflowY)) return a.getBoundingClientRect().top;
+    return 0;
+  };
   const openTab = (tab, opts = {}) => {
     if (!tab) return;
+    const panel = panelOf(tab);
+    // Scrolled past the tab bar (it sticks to the top of the scroll box)? Then the new tab opens at its own top, under
+    // the bar. Read before the switch: once the old panel is hidden the page is a different length.
+    const nav = document.querySelector('.sj-nav');
+    const stuck = opts.scroll !== false && !!nav && !!panel && nav.getBoundingClientRect().top <= scrollBoxTop(nav) + 1;
+    // Show the new panel before hiding the old, so the page is never left with no panel (and no length) in between.
+    if (panel) panel.hidden = false;
     for (const t of tabs) {
       const on = t === tab;
       t.setAttribute('aria-selected', String(on));
       t.tabIndex = on ? 0 : -1;
       const p = panelOf(t);
-      if (p) p.hidden = !on;
+      if (p && p !== panel) p.hidden = true;
     }
-    const panel = panelOf(tab);
     if (!panel) return;
-    // Drawings in a hidden panel wait; run the newly shown panel's at its real width.
-    [...new Set([...panel.querySelectorAll('[data-draw]')].map((n) => n.dataset.draw))].forEach((n) => sjSeason.draw(n));
+    // The dashboard draws the newly shown panel itself, once, as its hidden comes off: no redraw here (it drew twice).
     if (opts.link !== false) { try { dash.setLink(panel.id); } catch (err) { /* links are optional */ } }
     if (opts.focus) tab.focus();
-    const nav = document.querySelector('.sj-nav');
-    if (opts.scroll !== false && nav && nav.getBoundingClientRect().top <= 1) panel.scrollIntoView({ block: 'start' });
+    if (stuck) panel.scrollIntoView({ block: 'start' });
   };
   const tabFor = (el) => tabs.find((t) => panelOf(t)?.contains(el));
   tabs.forEach((t, i) => {
@@ -2092,6 +2116,10 @@
   sjSeason.draw('pdCmp', (el) => {
     const f = el.dataset.field;
     const r = playerRow(el.dataset.window);
+    // A cell's tooltip is the noise band of the skater it shows: cleared when there is none, so it never outlives a pick.
+    const band = r ? r[`${f}Band`] : null;
+    if (band != null) el.title = `Noise alone moves this by up to ±${fmt(f, band).replace(/^\+/, '')} from the season figure, 9 times in 10`;
+    else if (el.hasAttribute('title')) el.removeAttribute('title');
     if (!r) { el.textContent = DASH; return; }
     const parts = [markSpan('players', f, byRow(r.rowId), fmt(f, r[f]))];
     const move = el.dataset.window === 'last10' ? r[`${f}Move`] : null;
@@ -2103,10 +2131,12 @@
       arrow.setAttribute('aria-label', up ? 'higher than season by more than noise' : 'lower than season by more than noise');
       parts.push(arrow);
     }
-    if (r[`${f}Band`] != null) el.title = `Noise alone moves this by up to ±${fmt(f, r[`${f}Band`]).replace(/^\+/, '')} from the season figure, 9 times in 10`;
     el.replaceChildren(...parts);
   });
 
+  // While the skater list recalculates (a data refresh), no skater reads as picked: a drawing that needs one keeps what it
+  // shows until the list is back, rather than flash "Pick a skater." and lose its height (and the reader's place).
+  const playerPending = () => sjSeason.data('players').status === 'loading';
   const playerGameRows = () => {
     const d = sjSeason.data('playerGames');
     const id = selectedPlayerId();
@@ -2115,7 +2145,7 @@
   };
   sjSeason.draw('pdTrend', (el) => {
     const d = loaded(el, 'playerGames');
-    if (!d) return;
+    if (!d || playerPending()) return;
     const rows = playerGameRows();
     if (!rows) return message(el, d.status === 'ok' ? 'Pick a skater.' : "Game logs didn't load.");
     if (!rows.length) return message(el, 'No games for this skater yet.');
@@ -2132,7 +2162,7 @@
   // Game Score by game: bars from zero, 10-game average line, season average reference.
   sjSeason.draw('pdGameScore', (el) => {
     const d = loaded(el, 'playerGames');
-    if (!d) return;
+    if (!d || playerPending()) return;
     const rows = playerGameRows();
     if (!rows) return message(el, d.status === 'ok' ? 'Pick a skater.' : "Game logs didn't load.");
     if (!rows.length) return message(el, 'No games for this skater yet.');
@@ -2195,7 +2225,7 @@
 
   sjSeason.draw('pdLog', (tbody) => {
     const d = loaded(tbody, 'playerGames');
-    if (!d) return;
+    if (!d || playerPending()) return;
     const rows = playerGameRows();
     if (!rows) return fillRows(tbody, [], 'rowId', d.status === 'ok' ? 'Pick a skater.' : "Game logs didn't load.");
     fillRows(tbody, rows.slice(-10).reverse(), 'rowId', 'No games for this skater yet.');
@@ -3413,7 +3443,7 @@
   });
 
   // Shared with the tab scripts that follow (shots.js).
-  window.sj = { DASH, KIND, fmt, shade, message, makeTip, fillRows, loaded, pressed, markSpan, selectedPlayerId, seasonRows, openTab, tabs, choosePlayer, sortRows, unitFilter, unitName, unitMinMinutes, pickedFor, pickedNames };
+  window.sj = { DASH, KIND, fmt, shade, message, makeTip, fillRows, fingerprint, loaded, pressed, markSpan, selectedPlayerId, playerPending, seasonRows, openTab, tabs, choosePlayer, sortRows, unitFilter, unitName, unitMinMinutes, pickedFor, pickedNames };
 </script>
 <script src="shots.js"></script>
 <script src="mix.js"></script>
