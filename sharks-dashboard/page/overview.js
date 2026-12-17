@@ -919,6 +919,42 @@
   });
 
   // ----- Young core -----
+  // Its percentiles and comparables read the Development tab's history files (about 2 MB), which nothing else on the
+  // Overview needs. Its list is stored hidden, so none of that downloads when the dashboard opens, and shown once the
+  // reader scrolls to within 1,200px of it (or it is on screen), so it has loaded by the time they reach it.
+  {
+    const AHEAD = 1200;
+    const near = [...document.querySelectorAll('#tab-overview [data-near][hidden]')];
+    const boxOf = (n) => n.closest('section') || n.parentElement;
+    const scroller = (el) => {
+      for (let a = el.parentElement; a; a = a.parentElement) if (/(auto|scroll)/.test(getComputedStyle(a).overflowY)) return a;
+      return null;
+    };
+    const root = near.length ? scroller(near[0]) : null;
+    let io = null, queued = false;
+    const check = (force) => {
+      const bottom = root ? root.getBoundingClientRect().bottom : window.innerHeight;
+      for (const n of near) {
+        const box = boxOf(n);
+        // A box in a hidden tab has no layout: leave it until its tab is open.
+        if (!n.hidden || !box || !box.getClientRects().length) continue;
+        if (force || box.getBoundingClientRect().top < bottom + AHEAD) n.hidden = false;
+      }
+      if (near.every((n) => !n.hidden)) { document.removeEventListener('scroll', onScroll, true); io?.disconnect(); }
+    };
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; check(false); });
+    };
+    if (near.length) {
+      document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      if ('IntersectionObserver' in window) {
+        io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) check(true); }, { root });
+        near.forEach((n) => { const box = boxOf(n); if (box) io.observe(box); });
+      }
+    }
+  }
   const pctText = (v) => (v == null ? DASH : String(v));
   const pctSuffix = (v) => (v == null ? '' : ordinal(v).slice(String(v).length));
   dash.draw('ovYoung', (el) => {

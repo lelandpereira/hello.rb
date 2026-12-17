@@ -29,6 +29,7 @@ import concurrent.futures
 import csv
 import datetime
 import gzip
+import hashlib
 import io
 import json
 import math
@@ -1483,6 +1484,11 @@ def main():
 
     # Compact JSON: column names once, then one list of values per row.
     code = open(os.path.abspath(__file__), encoding="utf-8").read()
+    # The script's code goes in the games file's notes only (the file every view loads); each other file names it
+    # by its sha256, so readers can still check which code built it without every file carrying 80+ KB of it.
+    holder = "games" if "games" in combined else next(iter(combined), "")
+    code_ref = (f"Built by build_data.py, sha256 {hashlib.sha256(code.encode('utf-8')).hexdigest()}. "
+                f"Its code is in the notes of the {holder}{suffix} file built in the same run.")
     # When these files were made, in UTC; the dashboard shows it as "Updated". Only the games file carries it,
     # so that the others stay byte for byte the same while their numbers do.
     built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1494,7 +1500,8 @@ def main():
                 if c not in columns:
                     columns.append(c)
         meta = [
-            {"label": "build_data.py", "value": code, "type": "code", "lang": "python"},
+            {"label": "build_data.py", "value": code, "type": "code", "lang": "python"} if name == holder
+            else {"label": "build_data.py", "value": code_ref},
             {"label": "Input", "value": INPUTS[name]},
             {"label": "Seasons", "value": ", ".join(seasons)},
             {"label": "Games through", "value": "; ".join(special_through if name == "specialGames" else throughs)},

@@ -17,7 +17,8 @@ so each number there traces back to the source's own counts. Data: MoneyPuck.com
   change can be checked before it is published: every printed figure before and after, what each
   tab downloads, and the tooltips. `tools/README.md` says how to run them.
 - **The data files**: 42, uploaded to the artifact. Each one carries, in its own notes, the script
-  that built it, its inputs, its seasons and when it was built.
+  that built it (or, for all but the `games` file of a `build_data.py` run, its name and sha256,
+  with the code itself in that `games` file's notes), its inputs, its seasons and when it was built.
   - Rebuilt every morning by the daily refresh (21): `skaters`, `goalies`, `games`, `league`, `lines`,
     `leagueSkaters`, `skaterGames`, `goalieGames`, `nhlTeams`, `edge`, `shots`, `shotGrid`,
     `shotTeams`, `shotGames`, `shotSkaters`, `competition`, `lineGames`, `specialGames`, `devNow`,
@@ -51,6 +52,9 @@ Downloads ask for gzip, which makes MoneyPuck's CSVs about six times smaller on 
 files whose sources list players or teams in no fixed order are sorted (`ROW_ORDER`), and only the
 `games` file carries the build time (`Built`, which the dashboard shows as "Updated"), so a file whose
 numbers did not change comes out byte for byte the same and the daily refresh can skip uploading it.
+The script's own code goes in the `games` file's notes only; every other file names the script and
+its sha256. (Until December 2026 every file carried the whole script, over 80 KB each: more than half
+of what the dashboard downloaded.)
 
 From [MoneyPuck](https://moneypuck.com/data.htm): skaters, goalies, the team game log, all 32 teams
 at 5-on-5 (for league ranks), lines and pairings, every NHL skater at 5-on-5 (for league

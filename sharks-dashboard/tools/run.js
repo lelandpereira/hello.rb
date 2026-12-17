@@ -52,12 +52,24 @@ const shots = opt(argv, '--shots', '');
     return { draws, marks };
   });
 
+  // Scroll to the bottom and back, as a reader who reads the whole tab does: parts that load only once they come near
+  // the screen (data-near) are then shown and drawn.
+  const readDown = async () => {
+    for (let i = 0; i < 3; i++) {
+      const more = await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return document.querySelectorAll('[data-near][hidden]').length; });
+      await settle();
+      if (!more) break;
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+  };
   const out = { width, params, errors: [], tabs: {} };
+  await readDown();
   out.tabs._initial = await snap();
   for (const tid of tabIds) {
     if (onlyTabs && !onlyTabs.split(',').some((t) => tid.endsWith(t))) continue;
     await page.click('#' + tid);
     await settle();
+    await readDown();
     out.tabs[tid] = await snap();
     if (shots) await page.screenshot({ path: `${shots}-${tid}.png`, fullPage: true });
   }
